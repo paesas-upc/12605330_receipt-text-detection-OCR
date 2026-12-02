@@ -177,6 +177,9 @@ def infer_receipt_id(image_path: Path, explicit_receipt_id: str | None = None) -
     match = re.match(r"^(.+?)(?:_(?:crop|line|box|word|text)[_-]?\d+|[_-]\d+)$", stem, re.IGNORECASE)
     if match:
         return match.group(1)
+    # Match KORIE flat crop naming like IMG00001_MerchantAddress -> IMG00001
+    if "_" in stem:
+        return stem.split("_", 1)[0]
     return stem
 
 
@@ -366,32 +369,27 @@ def _parse_delimited_file(
     return records
 
 
-def load_korie_splits(root_dir: str | Path) -> tuple[dict[str, list[CropRecord]], str, list[str]]:
-    """Load KORIE crop records grouped by canonical split (`train`, `val`, `test`).
-
-    Supports multiple common dataset layouts:
-      1. Split subdirectories (`train/`, `val/` or `valid/`, `test/`) containing
-         JSON/JSONL/TXT/TSV/CSV manifests or `images/` + `labels/` text sidecars.
-      2. Top-level split manifest files (`train.json`, `val.jsonl`, `gt_train.txt`, etc.).
-      3. Single top-level manifest (`annotations.json`, `splits.json`, `metadata.jsonl`)
-         with per-record `split` fields or split-keyed dictionaries.
-    """
-    root = Path(root_dir)
-    splits: dict[str, list[CropRecord]] = {s: [] for s in CANONICAL_SPLITS}
-    warnings: list[str] = []
-    formats_seen: list[str] = []
-
-    if not root.exists() or not root.is_dir():
-        return splits, "missing", [f"Dataset directory does not exist: {root}"]
-
-    # Strategy 1: Split subdirectories (e.g., root/train, root/val, root/test)
-    for child in sorted(root.iterdir()):
+def _load_split_subdirs(
+    search_root: Path,
+    splits: dict[str, list[CropRecord]],
+    formats_seen: list[str],
+    prefix: str = "",
+) -> None:
+    """Load split subdirectories (`train/`, `val/`, `test/`) under `search_root`."""
+    for child in sorted(search_root.iterdir()):
         if not child.is_dir():
             continue
         canon = _normalize_split_name(child.name)
         if canon is None:
             continue
-        base_dirs = [child, child / "images", child / "crops", root, root / "images", root / "crops"]
+        base_dirs = [
+            child,
+            child / "images",
+            child / "crops",
+            search_root,
+            search_root / "images",
+            search_root / "crops",
+        ]
         manifest_candidates = [
             child / name
             for name in (
@@ -415,10 +413,11 @@ def load_korie_splits(root_dir: str | Path) -> tuple[dict[str, list[CropRecord]]
                     splits[canon].extend(_parse_json_or_jsonl(mf, canon, base_dirs))
                 else:
                     splits[canon].extend(_parse_delimited_file(mf, canon, base_dirs))
-            formats_seen.append(f"split-dir:{child.name}")
+            formats_seen.append(f"{prefix}split-dir:{child.name}")
             continue
 
         # Fallback inside split dir: paired images/ + labels/*.txt sidecars
+        # or flat co-located <stem>.<img_ext> + <stem>.txt pairs
         img_dir = child / "images" if (child / "images").is_dir() else child
         lbl_dir = child / "labels" if (child / "labels").is_dir() else None
         if lbl_dir is not None:
@@ -435,10 +434,60 @@ def load_korie_splits(root_dir: str | Path) -> tuple[dict[str, list[CropRecord]]
                             source_file=str(txt_file if txt_file.is_file() else img_file),
                         )
                     )
-            formats_seen.append(f"split-sidecar:{child.name}")
+            formats_seen.append(f"{prefix}split-sidecar:{child.name}")
+            continue
 
+        img_files = [
+            img_file
+            for img_file in sorted(img_dir.rglob("*"))
+            if img_file.is_file() and img_file.suffix.lower() in IMAGE_EXTENSIONS
+        ]
+        if img_files:
+            for img_file in img_files:
+                txt_file = img_file.with_suffix(".txt")
+                text = txt_file.read_text(encoding="utf-8").strip() if txt_file.is_file() else None
+                splits[canon].append(
+                    CropRecord(
+                        split=canon,
+                        receipt_id=infer_receipt_id(img_file, None),
+                        image_path=img_file,
+                        transcription=text,
+                        source_file=str(txt_file if txt_file.is_file() else img_file),
+                    )
+                )
+            formats_seen.append(f"{prefix}split-colocated:{child.name}")
+
+
+def load_korie_splits(root_dir: str | Path) -> tuple[dict[str, list[CropRecord]], str, list[str]]:
+    """Load KORIE crop records grouped by canonical split (`train`, `val`, `test`).
+
+    Supports multiple common dataset layouts:
+      1. Split subdirectories (`train/`, `val/` or `valid/`, `test/`), either directly
+         under `root_dir` or under `root_dir/ocr/`, containing JSON/JSONL/TXT/TSV/CSV
+         manifests, `images/` + `labels/` text sidecars, or flat co-located
+         `<stem>.<img_ext>` + `<stem>.txt` pairs.
+      2. Top-level split manifest files (`train.json`, `val.jsonl`, `gt_train.txt`, etc.).
+      3. Single top-level manifest (`annotations.json`, `splits.json`, `metadata.jsonl`)
+         with per-record `split` fields or split-keyed dictionaries.
+    """
+    root = Path(root_dir)
+    splits: dict[str, list[CropRecord]] = {s: [] for s in CANONICAL_SPLITS}
+    warnings: list[str] = []
+    formats_seen: list[str] = []
+
+    if not root.exists() or not root.is_dir():
+        return splits, "missing", [f"Dataset directory does not exist: {root}"]
+
+    # Strategy 1: Split subdirectories (e.g., root/train or root/ocr/train)
+    _load_split_subdirs(root, splits, formats_seen)
     if any(splits.values()):
         return splits, "+".join(formats_seen), warnings
+
+    ocr_dir = root / "ocr"
+    if ocr_dir.is_dir():
+        _load_split_subdirs(ocr_dir, splits, formats_seen, prefix="ocr/")
+        if any(splits.values()):
+            return splits, "+".join(formats_seen), warnings
 
     # Strategy 2: Top-level or splits/ split-named files (e.g., train.json, splits/val.txt, rec_gt_test.txt)
     top_base_dirs = [root, root / "images", root / "crops", root / "ocr"]

@@ -190,6 +190,59 @@ class TestKorieInspect(unittest.TestCase):
             summary = format_summary(inspect_korie_dataset(missing_dir))
             self.assertIn("FAIL", summary)
 
+    def test_korie_ocr_colocated_layout_and_receipt_id_prefix(self) -> None:
+        self.assertEqual(
+            infer_receipt_id(Path("data/korie/ocr/train/IMG00001_MerchantAddress.jpg")),
+            "IMG00001",
+        )
+        self.assertEqual(
+            infer_receipt_id(Path("data/korie/ocr/val/IMG00002_Item_Quantity_Item_Weight.png")),
+            "IMG00002",
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "korie"
+            ocr_root = root / "ocr"
+
+            # train: 2 crops from IMG00001
+            _create_dummy_image(ocr_root / "train" / "IMG00001_MerchantAddress.jpg")
+            (ocr_root / "train" / "IMG00001_MerchantAddress.txt").write_text(
+                "서울특별시 강남구\n", encoding="utf-8"
+            )
+            _create_dummy_image(ocr_root / "train" / "IMG00001_Item_barcode.png")
+            (ocr_root / "train" / "IMG00001_Item_barcode.txt").write_text(
+                "8801234567890", encoding="utf-8"
+            )
+
+            # val: 1 crop from IMG00002
+            _create_dummy_image(ocr_root / "val" / "IMG00002_Sub_Total_after_discount.jpg")
+            (ocr_root / "val" / "IMG00002_Sub_Total_after_discount.txt").write_text(
+                "15,000원", encoding="utf-8"
+            )
+
+            # test: 1 crop from IMG00003
+            _create_dummy_image(ocr_root / "test" / "IMG00003_TransactionDate.jpg")
+            (ocr_root / "test" / "IMG00003_TransactionDate.txt").write_text(
+                "2025-01-15", encoding="utf-8"
+            )
+
+            # Both <root> (containing ocr/) and <root>/ocr directly should succeed
+            for target in (root, ocr_root):
+                report = inspect_korie_dataset(target, expected_receipts=3)
+                self.assertTrue(report.exists)
+                self.assertTrue(report.passed)
+                self.assertTrue(report.disjointness.is_disjoint)
+                self.assertEqual(report.disjointness.total_unique_receipts, 3)
+                self.assertEqual(report.splits["train"].receipt_count, 1)
+                self.assertEqual(report.splits["train"].crop_count, 2)
+                self.assertEqual(report.splits["val"].receipt_count, 1)
+                self.assertEqual(report.splits["val"].crop_count, 1)
+                self.assertEqual(report.splits["test"].receipt_count, 1)
+                self.assertEqual(report.splits["test"].crop_count, 1)
+                self.assertEqual(report.errors, [])
+                self.assertEqual(report.warnings, [])
+                self.assertIn("split-colocated", report.detected_format)
+
 
 if __name__ == "__main__":
     unittest.main()
