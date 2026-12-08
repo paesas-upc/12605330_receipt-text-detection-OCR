@@ -44,7 +44,7 @@ htmlcov/
 .ipynb_checkpoints/
 
 # Datasets, checkpoints, logs, and outputs
-data/
+/data/
 datasets/
 korie_data/
 checkpoints/
