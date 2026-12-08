@@ -13,6 +13,8 @@ paths:
 
 data:
   dataset: korie
+  split_mode: receipt_disjoint  # options: receipt_disjoint, official
+  split_manifest: null          # optional path to saved split manifest JSON
   train_split: train
   val_split: val
   test_split: test

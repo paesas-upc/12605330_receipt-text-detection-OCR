@@ -1,5 +1,11 @@
-"""Data loading, inspection, and verification utilities for FairShare OCR."""
+"""Data loading, vocabulary, splitting, transforms, and inspection utilities for FairShare OCR."""
 
+from src.data.dataset import (
+    KorieOCRDataset,
+    create_dataloaders,
+    ctc_collate_fn,
+    make_ctc_collate_fn,
+)
 from src.data.korie_inspect import (
     CORU_FALLBACK_URL,
     KORIE_GITHUB_URL,
@@ -15,8 +21,45 @@ from src.data.korie_inspect import (
     load_korie_splits,
     verify_split_disjointness,
 )
+from src.data.splits import (
+    CANONICAL_SPLITS,
+    SampleRecord,
+    build_receipt_disjoint_splits,
+    check_receipt_disjointness,
+    load_official_korie_splits,
+    load_split_manifest,
+    save_split_manifest,
+)
+from src.data.transforms import (
+    GRAYSCALE_MEAN,
+    GRAYSCALE_STD,
+    IMAGENET_MEAN,
+    IMAGENET_STD,
+    TORCH_AVAILABLE,
+    ReceiptImageTransform,
+    apply_receipt_augmentations,
+    build_eval_transform,
+    build_train_transform,
+    build_transforms_from_config,
+    compute_resized_width,
+    convert_image_channels,
+    default_norm_stats,
+    normalized_pad_values,
+    pil_to_normalized_array,
+    pil_to_normalized_tensor,
+    resize_and_pad_pil,
+)
+from src.data.vocab import (
+    BLANK_ID,
+    BLANK_TOKEN,
+    UNK_ID,
+    UNK_TOKEN,
+    CharVocab,
+    normalize_text,
+)
 
 __all__ = [
+    # Inspection
     "CORU_FALLBACK_URL",
     "KORIE_GITHUB_URL",
     "KORIE_PAPER_URL",
@@ -30,4 +73,42 @@ __all__ = [
     "inspect_korie_dataset",
     "load_korie_splits",
     "verify_split_disjointness",
+    # Vocabulary
+    "BLANK_ID",
+    "BLANK_TOKEN",
+    "UNK_ID",
+    "UNK_TOKEN",
+    "CharVocab",
+    "normalize_text",
+    # Splits
+    "CANONICAL_SPLITS",
+    "SampleRecord",
+    "build_receipt_disjoint_splits",
+    "check_receipt_disjointness",
+    "load_official_korie_splits",
+    "load_split_manifest",
+    "save_split_manifest",
+    # Transforms
+    "GRAYSCALE_MEAN",
+    "GRAYSCALE_STD",
+    "IMAGENET_MEAN",
+    "IMAGENET_STD",
+    "TORCH_AVAILABLE",
+    "ReceiptImageTransform",
+    "apply_receipt_augmentations",
+    "build_eval_transform",
+    "build_train_transform",
+    "build_transforms_from_config",
+    "compute_resized_width",
+    "convert_image_channels",
+    "default_norm_stats",
+    "normalized_pad_values",
+    "pil_to_normalized_array",
+    "pil_to_normalized_tensor",
+    "resize_and_pad_pil",
+    # Dataset & Collation
+    "KorieOCRDataset",
+    "ctc_collate_fn",
+    "make_ctc_collate_fn",
+    "create_dataloaders",
 ]
