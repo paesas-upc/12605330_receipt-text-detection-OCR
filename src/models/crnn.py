@@ -1,4 +1,4 @@
-"""CRNN OCR model: ResNet-18 backbone + BiGRU sequence head + CTC classifier."""
+"""CRNN / CNN-Transformer OCR model: ResNet-18 backbone + BiGRU/Transformer head + CTC."""
 
 from __future__ import annotations
 
@@ -11,6 +11,10 @@ from src.models.backbone import (
     TORCHVISION_AVAILABLE,
     TORCH_AVAILABLE,
     compute_backbone_output_widths,
+)
+from src.models.transformer import (
+    TransformerSequenceHead,
+    validate_transformer_config,
 )
 
 if TORCH_AVAILABLE:
@@ -96,8 +100,15 @@ class OCRModel(_ModuleBase):
         sequence_head: str = "bigru",
         hidden_dim: int = 256,
         num_layers: int = 2,
-        dropout: float = 0.2,
+        dropout: float | None = None,
         bidirectional: bool = True,
+        transformer: Mapping[str, Any] | None = None,
+        d_model: int | None = None,
+        nhead: int | None = None,
+        dim_feedforward: int | None = None,
+        use_bigru_after: bool | None = None,
+        bigru_hidden_dim: int | None = None,
+        bigru_layers: int | None = None,
         ctc_blank_id: int = 0,
     ) -> None:
         normalized_backbone = str(backbone_name).strip().lower()
@@ -109,10 +120,6 @@ class OCRModel(_ModuleBase):
             raise ValueError(
                 f"Unsupported backbone {backbone_name!r}. Supported: {SUPPORTED_BACKBONES}."
             )
-        if normalized_head == "transformer":
-            raise NotImplementedError(
-                "Transformer sequence head is not implemented yet (scheduled for Step 4)."
-            )
         if normalized_head not in SUPPORTED_SEQUENCE_HEADS:
             raise ValueError(
                 f"Unsupported sequence_head {sequence_head!r}. "
@@ -122,6 +129,33 @@ class OCRModel(_ModuleBase):
             raise ValueError(
                 f"ctc_blank_id ({ctc_blank_id}) must be in [0, {vocab_size})."
             )
+
+        effective_bigru_dropout = 0.2 if dropout is None else float(dropout)
+        validated_transformer: dict[str, Any] | None = None
+        if normalized_head == "transformer":
+            if transformer is not None and not isinstance(transformer, Mapping):
+                raise TypeError(
+                    f"transformer must be a mapping or None, got {type(transformer)!r}."
+                )
+            raw_t_cfg: dict[str, Any] = dict(transformer) if transformer is not None else {}
+            if transformer is None:
+                raw_t_cfg.setdefault("num_layers", num_layers)
+                if dropout is not None:
+                    raw_t_cfg.setdefault("dropout", dropout)
+            if d_model is not None:
+                raw_t_cfg["d_model"] = d_model
+            if nhead is not None:
+                raw_t_cfg["nhead"] = nhead
+            if dim_feedforward is not None:
+                raw_t_cfg["dim_feedforward"] = dim_feedforward
+            if use_bigru_after is not None:
+                raw_t_cfg["use_bigru_after"] = use_bigru_after
+            if bigru_hidden_dim is not None:
+                raw_t_cfg["bigru_hidden_dim"] = bigru_hidden_dim
+            if bigru_layers is not None:
+                raw_t_cfg["bigru_layers"] = bigru_layers
+            validated_transformer = validate_transformer_config(raw_t_cfg)
+
         if not TORCH_AVAILABLE or not TORCHVISION_AVAILABLE:
             raise ImportError(
                 "OCRModel requires both PyTorch and torchvision to be installed."
@@ -137,13 +171,27 @@ class OCRModel(_ModuleBase):
             pretrained=pretrained,
             in_channels=in_channels,
         )
-        self.sequence_head = BiGRUSequenceHead(
-            input_dim=self.backbone.out_channels,
-            hidden_dim=hidden_dim,
-            num_layers=num_layers,
-            dropout=dropout,
-            bidirectional=bidirectional,
-        )
+        if self.sequence_head_type == "bigru":
+            self.sequence_head: Any = BiGRUSequenceHead(
+                input_dim=self.backbone.out_channels,
+                hidden_dim=hidden_dim,
+                num_layers=num_layers,
+                dropout=effective_bigru_dropout,
+                bidirectional=bidirectional,
+            )
+        else:
+            assert validated_transformer is not None
+            self.sequence_head = TransformerSequenceHead(
+                input_dim=self.backbone.out_channels,
+                d_model=validated_transformer["d_model"],
+                nhead=validated_transformer["nhead"],
+                num_layers=validated_transformer["num_layers"],
+                dim_feedforward=validated_transformer["dim_feedforward"],
+                dropout=validated_transformer["dropout"],
+                use_bigru_after=validated_transformer["use_bigru_after"],
+                bigru_hidden_dim=validated_transformer["bigru_hidden_dim"],
+                bigru_layers=validated_transformer["bigru_layers"],
+            )
         self.classifier = nn.Linear(self.sequence_head.output_dim, self.vocab_size)
 
     def compute_output_widths(
@@ -158,11 +206,30 @@ class OCRModel(_ModuleBase):
             max_output_width=max_output_width,
         )
 
-    def forward(self, images: Any) -> Any:
-        """Forward pass returning time-major CTC log-probabilities ``(T, B, vocab_size)``."""
+    def forward(
+        self,
+        images: Any,
+        image_widths: Sequence[int] | np.ndarray | Any | None = None,
+    ) -> Any:
+        """Forward pass returning time-major CTC log-probabilities ``(T, B, vocab_size)``.
+
+        Args:
+            images: Input image batch of shape ``(B, C, H, W)``.
+            image_widths: Optional 1D valid (unpadded) image widths in pixels.
+                When ``sequence_head == 'transformer'``, these are converted via
+                :meth:`compute_output_widths` to mask padded right columns in
+                self-attention. Ignored when ``sequence_head == 'bigru'``.
+        """
         visual_features = self.backbone(images)  # (B, 512, T)
         seq_input = visual_features.permute(2, 0, 1).contiguous()  # (T, B, 512)
-        seq_output = self.sequence_head(seq_input)  # (T, B, head_out_dim)
+        if self.sequence_head_type == "transformer" and image_widths is not None:
+            input_lengths = self.compute_output_widths(
+                image_widths,
+                max_output_width=int(seq_input.shape[0]),
+            )
+            seq_output = self.sequence_head(seq_input, input_lengths=input_lengths)
+        else:
+            seq_output = self.sequence_head(seq_input)
         logits = self.classifier(seq_output)  # (T, B, vocab_size)
         return F.log_softmax(logits, dim=-1)
 
@@ -199,8 +266,8 @@ def validate_model_config(
     config dictionary. Runs in pure Python without requiring PyTorch.
 
     Raises:
+        TypeError: If ``cfg`` or a nested config section is not a mapping.
         ValueError: If any hyperparameter or ``vocab_size`` is invalid.
-        NotImplementedError: If ``sequence_head`` is ``"transformer"`` (Step 4).
     """
     if not isinstance(cfg, Mapping):
         raise TypeError(f"cfg must be a mapping, got {type(cfg)!r}.")
@@ -225,10 +292,6 @@ def validate_model_config(
         )
 
     sequence_head = str(model_cfg.get("sequence_head", "bigru")).strip().lower()
-    if sequence_head == "transformer":
-        raise NotImplementedError(
-            "Transformer sequence head is not implemented yet (scheduled for Step 4)."
-        )
     if sequence_head not in SUPPORTED_SEQUENCE_HEADS:
         raise ValueError(
             f"Unsupported sequence_head {sequence_head!r}. "
@@ -260,7 +323,7 @@ def validate_model_config(
             f"ctc_blank_id ({ctc_blank_id}) must be in [0, {vocab_size_int})."
         )
 
-    return {
+    params: dict[str, Any] = {
         "vocab_size": vocab_size_int,
         "backbone_name": backbone_name,
         "pretrained": pretrained,
@@ -272,6 +335,42 @@ def validate_model_config(
         "bidirectional": bidirectional,
         "ctc_blank_id": ctc_blank_id,
     }
+
+    if sequence_head == "transformer":
+        raw_transformer = model_cfg.get("transformer")
+        if raw_transformer is None:
+            raw_t_dict: dict[str, Any] = {}
+            for key in (
+                "d_model",
+                "nhead",
+                "num_layers",
+                "dim_feedforward",
+                "dropout",
+                "use_bigru_after",
+                "bigru_hidden_dim",
+                "bigru_layers",
+            ):
+                if key in model_cfg:
+                    raw_t_dict[key] = model_cfg[key]
+        elif isinstance(raw_transformer, Mapping):
+            raw_t_dict = dict(raw_transformer)
+            for key in (
+                "d_model",
+                "nhead",
+                "dim_feedforward",
+                "use_bigru_after",
+                "bigru_hidden_dim",
+                "bigru_layers",
+            ):
+                if key not in raw_t_dict and key in model_cfg:
+                    raw_t_dict[key] = model_cfg[key]
+        else:
+            raise TypeError(
+                f"model['transformer'] must be a mapping or None, got {type(raw_transformer)!r}."
+            )
+        params["transformer"] = validate_transformer_config(raw_t_dict)
+
+    return params
 
 
 def build_model_from_config(

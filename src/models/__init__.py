@@ -18,6 +18,12 @@ from src.models.crnn import (
     count_parameters,
     validate_model_config,
 )
+from src.models.transformer import (
+    SinusoidalPositionalEncoding,
+    TransformerSequenceHead,
+    make_padding_mask_from_lengths,
+    validate_transformer_config,
+)
 
 __all__ = [
     "BACKBONE_OUT_CHANNELS",
@@ -27,11 +33,15 @@ __all__ = [
     "ResNet18OCRBackbone",
     "SUPPORTED_BACKBONES",
     "SUPPORTED_SEQUENCE_HEADS",
+    "SinusoidalPositionalEncoding",
     "TORCHVISION_AVAILABLE",
     "TORCH_AVAILABLE",
+    "TransformerSequenceHead",
     "build_model_from_config",
     "compute_backbone_output_width",
     "compute_backbone_output_widths",
     "count_parameters",
+    "make_padding_mask_from_lengths",
     "validate_model_config",
+    "validate_transformer_config",
 ]
