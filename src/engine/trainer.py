@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import inspect
 import math
 import time
 from pathlib import Path
@@ -68,6 +69,49 @@ def compute_warmup_cosine_lr_factor(
     return min_ratio + (1.0 - min_ratio) * cosine
 
 
+def model_accepts_image_widths(model: Any) -> bool:
+    """Return True if ``model``'s forward signature accepts an ``image_widths`` keyword argument."""
+    target = getattr(model, "module", model)
+    fn = getattr(target, "forward", None)
+    if not callable(fn):
+        fn = target if callable(target) else None
+    if fn is None:
+        return False
+
+    try:
+        sig = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return False
+
+    for name, param in sig.parameters.items():
+        if param.kind == inspect.Parameter.VAR_KEYWORD:
+            return True
+        if name == "image_widths" and param.kind in (
+            inspect.Parameter.POSITIONAL_OR_KEYWORD,
+            inspect.Parameter.KEYWORD_ONLY,
+        ):
+            return True
+    return False
+
+
+def forward_model(
+    model: Any,
+    images: Any,
+    image_widths: Any = None,
+    *,
+    accepts_image_widths: bool | None = None,
+) -> Any:
+    """Invoke ``model`` passing ``image_widths`` only when its forward signature accepts it."""
+    use_widths = (
+        model_accepts_image_widths(model)
+        if accepts_image_widths is None
+        else bool(accepts_image_widths)
+    )
+    if use_widths:
+        return model(images, image_widths=image_widths)
+    return model(images)
+
+
 def _make_grad_scaler(enabled: bool) -> Any:
     """Create a CUDA GradScaler compatible across PyTorch 1.x and 2.x."""
     if hasattr(torch, "amp") and hasattr(torch.amp, "GradScaler"):
@@ -114,6 +158,7 @@ class Trainer:
             self.device = torch.device(device)
 
         self.model = model.to(self.device)
+        self._model_accepts_image_widths: bool = model_accepts_image_widths(self.model)
         self.logger = logger
         self.checkpoint_manager = checkpoint_manager
 
@@ -205,6 +250,16 @@ class Trainer:
             f"Unsupported scheduler {sched_name!r}. Expected 'cosine' or 'none'."
         )
 
+    def _forward_model(self, images: Any, image_widths: Any = None) -> Any:
+        """Run ``self.model`` forward, passing ``image_widths`` when supported."""
+        accepts_widths = getattr(self, "_model_accepts_image_widths", None)
+        return forward_model(
+            self.model,
+            images,
+            image_widths=image_widths,
+            accepts_image_widths=accepts_widths,
+        )
+
     def _compute_input_lengths(self, image_widths: Any, max_time_steps: int) -> Any:
         if hasattr(self.model, "compute_output_widths"):
             lengths = self.model.compute_output_widths(
@@ -245,7 +300,7 @@ class Trainer:
                 non_blocking=True,
                 dtype=torch.long,
             )
-            image_widths = batch["image_widths"]
+            image_widths = batch.get("image_widths")
             batch_size = int(images.shape[0])
             if batch_size == 0:
                 continue
@@ -253,7 +308,7 @@ class Trainer:
             self.optimizer.zero_grad(set_to_none=True)
 
             with _autocast_context(self.device.type, self.use_amp):
-                log_probs = self.model(images)  # (T, B, C)
+                log_probs = self._forward_model(images, image_widths=image_widths)  # (T, B, C)
                 max_time_steps = int(log_probs.shape[0])
                 input_lengths = self._compute_input_lengths(image_widths, max_time_steps)
                 # Compute CTC loss in fp32 for numerical stability under AMP.
@@ -327,13 +382,13 @@ class Trainer:
         with torch.no_grad():
             for batch in data_loader:
                 images = batch["images"].to(self.device, non_blocking=True)
-                image_widths = batch["image_widths"]
+                image_widths = batch.get("image_widths")
                 batch_size = int(images.shape[0])
                 if batch_size == 0:
                     continue
 
                 with _autocast_context(self.device.type, self.use_amp):
-                    log_probs = self.model(images)  # (T, B, C)
+                    log_probs = self._forward_model(images, image_widths=image_widths)  # (T, B, C)
 
                 max_time_steps = int(log_probs.shape[0])
                 input_lengths = self._compute_input_lengths(image_widths, max_time_steps)

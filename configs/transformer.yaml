@@ -1,0 +1,66 @@
+# Transformer sequence-head configuration for FairShare receipt OCR experiments (Colab / Google Drive)
+# Matches configs/base.yaml on data, backbone, CTC, and evaluation settings for apples-to-apples ablation.
+
+project:
+  name: fairshare-ocr
+  seed: 42
+  deterministic: true
+
+paths:
+  data_dir: /content/drive/MyDrive/fairshare/data/korie
+  output_dir: /content/drive/MyDrive/fairshare/outputs
+  checkpoint_dir: /content/drive/MyDrive/fairshare/checkpoints
+  log_dir: /content/drive/MyDrive/fairshare/logs
+
+data:
+  dataset: korie
+  split_mode: receipt_disjoint  # options: receipt_disjoint, official
+  split_manifest: null          # optional path to saved split manifest JSON
+  train_split: train
+  val_split: val
+  test_split: test
+  image_height: 48
+  max_image_width: 384
+  channels: 3
+  keep_aspect_ratio: true
+  pad_value: 255
+  unicode_normalization: NFC
+  batch_size: 32
+  num_workers: 2
+  pin_memory: true
+
+model:
+  backbone: resnet18
+  pretrained: true
+  sequence_head: transformer  # options: bigru, transformer
+  hidden_dim: 256
+  num_layers: 2
+  dropout: 0.2
+  bidirectional: true
+  transformer:
+    d_model: 256
+    nhead: 4
+    num_layers: 2
+    dim_feedforward: 512
+    dropout: 0.1
+    use_bigru_after: false
+  ctc_blank_id: 0
+
+training:
+  epochs: 40
+  optimizer: adamw
+  learning_rate: 3.0e-4
+  weight_decay: 1.0e-4
+  scheduler: cosine
+  warmup_epochs: 5
+  grad_clip_norm: 5.0
+  amp: true
+  early_stopping_patience: 8
+  save_every_n_epochs: 5
+
+evaluation:
+  metrics:
+    - cer
+    - wer
+  decode_strategy: greedy
+  unicode_normalization: NFC
