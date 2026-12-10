@@ -7,7 +7,7 @@ import inspect
 import math
 import time
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 from src.data.vocab import CharVocab
 from src.engine.checkpoint import (
@@ -67,6 +67,135 @@ def compute_warmup_cosine_lr_factor(
     progress = min(1.0, max(0.0, float(idx - warmup) / float(decay_epochs - 1)))
     cosine = 0.5 * (1.0 + math.cos(math.pi * progress))
     return min_ratio + (1.0 - min_ratio) * cosine
+
+
+def build_optimizer_param_groups(
+    model: Any,
+    lr: float,
+    weight_decay: float,
+    backbone_lr_scale: float = 0.1,
+) -> list[dict[str, Any]]:
+    """Build optimizer parameter groups with differential LR for ``model.backbone``.
+
+    Parameters under ``model.backbone`` receive ``lr * backbone_lr_scale`` while
+    sequence-head and classifier parameters receive ``lr``. If ``model`` has no
+    ``.backbone`` attribute (or no trainable backbone parameters), falls back to
+    a single parameter group at ``lr``.
+    """
+    lr_val = float(lr)
+    wd_val = float(weight_decay)
+    scale_val = float(backbone_lr_scale)
+    if lr_val <= 0.0:
+        raise ValueError(f"lr must be positive, got {lr_val}.")
+    if wd_val < 0.0:
+        raise ValueError(f"weight_decay must be non-negative, got {wd_val}.")
+    if scale_val < 0.0:
+        raise ValueError(f"backbone_lr_scale must be non-negative, got {scale_val}.")
+
+    target = getattr(model, "module", model)
+    backbone = getattr(target, "backbone", None)
+
+    if backbone is not None and callable(getattr(backbone, "parameters", None)):
+        backbone_params = [
+            p for p in backbone.parameters() if getattr(p, "requires_grad", True)
+        ]
+        backbone_ids = {id(p) for p in backbone_params}
+        head_params = [
+            p
+            for p in target.parameters()
+            if getattr(p, "requires_grad", True) and id(p) not in backbone_ids
+        ]
+
+        groups: list[dict[str, Any]] = []
+        if head_params:
+            groups.append(
+                {
+                    "name": "head",
+                    "params": head_params,
+                    "lr": lr_val,
+                    "weight_decay": wd_val,
+                }
+            )
+        if backbone_params:
+            groups.append(
+                {
+                    "name": "backbone",
+                    "params": backbone_params,
+                    "lr": lr_val * scale_val,
+                    "weight_decay": wd_val,
+                }
+            )
+        if groups:
+            return groups
+
+    all_params = [p for p in target.parameters() if getattr(p, "requires_grad", True)]
+    return [
+        {
+            "name": "all",
+            "params": all_params,
+            "lr": lr_val,
+            "weight_decay": wd_val,
+        }
+    ]
+
+
+def count_ctc_infeasible_samples(
+    input_lengths: Sequence[int] | Any,
+    target_sequences: Sequence[Sequence[Any]] | Any,
+) -> int:
+    """Count samples where CTC cannot align target into ``input_len`` timesteps.
+
+    Matches PyTorch ``CTCLoss`` infeasibility before ``zero_infinity=True`` masks
+    them: a target sequence ``t`` requires at least ``len(t) + adjacent_repeats``
+    input timesteps (each repeated adjacent symbol needs an intervening blank).
+    """
+    lengths = (
+        input_lengths.detach().cpu().tolist()
+        if hasattr(input_lengths, "detach")
+        else (input_lengths.tolist() if hasattr(input_lengths, "tolist") else list(input_lengths))
+    )
+    seqs = list(target_sequences)
+    if len(lengths) != len(seqs):
+        raise ValueError(
+            f"Length mismatch: got {len(lengths)} input_lengths and {len(seqs)} target_sequences."
+        )
+
+    infeasible = 0
+    for inp_len, raw_seq in zip(lengths, seqs):
+        if hasattr(raw_seq, "detach"):
+            seq: Sequence[Any] = raw_seq.detach().cpu().tolist()
+        elif hasattr(raw_seq, "tolist"):
+            seq = raw_seq.tolist()
+        else:
+            seq = raw_seq
+        adj_repeats = sum(1 for a, b in zip(seq, seq[1:]) if a == b)
+        min_required = len(seq) + adj_repeats
+        if min_required > int(inp_len):
+            infeasible += 1
+    return infeasible
+
+
+def _split_batch_target_sequences(targets: Any, target_lengths: Any) -> list[list[int]]:
+    """Slice 1D concatenated or 2D padded CTC targets into per-sample token lists."""
+    lengths = (
+        target_lengths.detach().cpu().tolist()
+        if hasattr(target_lengths, "detach")
+        else [int(v) for v in target_lengths]
+    )
+    t_cpu = targets.detach().cpu() if hasattr(targets, "detach") else targets
+    ndim = getattr(t_cpu, "ndim", 1)
+    if ndim == 2:
+        rows = t_cpu.tolist() if hasattr(t_cpu, "tolist") else list(t_cpu)
+        return [list(row[: int(n)]) for row, n in zip(rows, lengths)]
+
+    flat = t_cpu.tolist() if hasattr(t_cpu, "tolist") else list(t_cpu)
+    sequences: list[list[int]] = []
+    offset = 0
+    for n in lengths:
+        n_int = int(n)
+        sequences.append(flat[offset : offset + n_int])
+        offset += n_int
+    return sequences
 
 
 def model_accepts_image_widths(model: Any) -> bool:
@@ -168,6 +297,7 @@ class Trainer:
 
         self.epochs = int(train_cfg.get("epochs", 40))
         self.learning_rate = float(train_cfg.get("learning_rate", 3.0e-4))
+        self.backbone_lr_scale = float(train_cfg.get("backbone_lr_scale", 0.1))
         self.weight_decay = float(train_cfg.get("weight_decay", 1.0e-4))
         self.warmup_epochs = int(train_cfg.get("warmup_epochs", 3))
         self.min_lr_ratio = float(train_cfg.get("min_lr_ratio", 0.01))
@@ -205,22 +335,27 @@ class Trainer:
 
     def _build_optimizer(self, train_cfg: Mapping[str, Any]) -> Any:
         opt_name = str(train_cfg.get("optimizer", "adamw")).lower()
-        params = [p for p in self.model.parameters() if p.requires_grad]
+        param_groups = build_optimizer_param_groups(
+            self.model,
+            lr=self.learning_rate,
+            weight_decay=self.weight_decay,
+            backbone_lr_scale=self.backbone_lr_scale,
+        )
         if opt_name == "adamw":
             return torch.optim.AdamW(
-                params,
+                param_groups,
                 lr=self.learning_rate,
                 weight_decay=self.weight_decay,
             )
         if opt_name == "adam":
             return torch.optim.Adam(
-                params,
+                param_groups,
                 lr=self.learning_rate,
                 weight_decay=self.weight_decay,
             )
         if opt_name == "sgd":
             return torch.optim.SGD(
-                params,
+                param_groups,
                 lr=self.learning_rate,
                 momentum=float(train_cfg.get("momentum", 0.9)),
                 weight_decay=self.weight_decay,
@@ -290,6 +425,8 @@ class Trainer:
 
         total_loss = 0.0
         total_samples = 0
+        total_seen_samples = 0
+        ctc_infeasible_samples = 0
         num_batches = 0
 
         for batch in train_loader:
@@ -311,6 +448,12 @@ class Trainer:
                 log_probs = self._forward_model(images, image_widths=image_widths)  # (T, B, C)
                 max_time_steps = int(log_probs.shape[0])
                 input_lengths = self._compute_input_lengths(image_widths, max_time_steps)
+                target_sequences = _split_batch_target_sequences(targets, target_lengths)
+                ctc_infeasible_samples += count_ctc_infeasible_samples(
+                    input_lengths,
+                    target_sequences,
+                )
+                total_seen_samples += batch_size
                 # Compute CTC loss in fp32 for numerical stability under AMP.
                 loss = self.criterion(
                     log_probs.float(),
@@ -346,6 +489,11 @@ class Trainer:
 
         elapsed = time.perf_counter() - start_time
         avg_loss = (total_loss / total_samples) if total_samples > 0 else float("nan")
+        ctc_infeasible_ratio = (
+            float(ctc_infeasible_samples) / float(total_seen_samples)
+            if total_seen_samples > 0
+            else 0.0
+        )
         return {
             "epoch": float(epoch),
             "train_loss": avg_loss,
@@ -353,6 +501,8 @@ class Trainer:
             "train_time_sec": round(elapsed, 4),
             "train_samples": float(total_samples),
             "train_batches": float(num_batches),
+            "train_ctc_infeasible_samples": int(ctc_infeasible_samples),
+            "train_ctc_infeasible_ratio": ctc_infeasible_ratio,
         }
 
     def evaluate(
@@ -375,6 +525,8 @@ class Trainer:
 
         total_loss = 0.0
         total_samples = 0
+        eval_ctc_samples = 0
+        eval_ctc_infeasible_samples = 0
         all_predictions: list[str] = []
         all_references: list[str] = []
         detailed_records: list[dict[str, str]] = []
@@ -404,6 +556,12 @@ class Trainer:
                         non_blocking=True,
                         dtype=torch.long,
                     )
+                    target_sequences = _split_batch_target_sequences(targets, target_lengths)
+                    eval_ctc_infeasible_samples += count_ctc_infeasible_samples(
+                        input_lengths,
+                        target_sequences,
+                    )
+                    eval_ctc_samples += batch_size
                     loss = self.criterion(
                         log_probs.float(),
                         targets,
@@ -458,10 +616,17 @@ class Trainer:
         )
         elapsed = time.perf_counter() - start_time
         avg_loss = (total_loss / total_samples) if total_samples > 0 else float("nan")
+        eval_ctc_infeasible_ratio = (
+            float(eval_ctc_infeasible_samples) / float(eval_ctc_samples)
+            if eval_ctc_samples > 0
+            else 0.0
+        )
 
         result: dict[str, Any] = {
             "loss": avg_loss,
             **metrics,
+            "ctc_infeasible_samples": int(eval_ctc_infeasible_samples),
+            "ctc_infeasible_ratio": eval_ctc_infeasible_ratio,
             "eval_time_sec": round(elapsed, 4),
             "decode_strategy": strategy,
         }
@@ -523,6 +688,8 @@ class Trainer:
                 "train_loss": train_stats["train_loss"],
                 "lr": train_stats["lr"],
                 "train_time_sec": train_stats["train_time_sec"],
+                "train_ctc_infeasible_samples": int(train_stats["train_ctc_infeasible_samples"]),
+                "train_ctc_infeasible_ratio": float(train_stats["train_ctc_infeasible_ratio"]),
             }
 
             if val_loader is not None:
@@ -533,6 +700,8 @@ class Trainer:
                         "val_cer": val_stats["cer"],
                         "val_wer": val_stats["wer"],
                         "val_exact_match": val_stats["exact_match"],
+                        "val_ctc_infeasible_samples": int(val_stats["ctc_infeasible_samples"]),
+                        "val_ctc_infeasible_ratio": float(val_stats["ctc_infeasible_ratio"]),
                         "val_time_sec": val_stats["eval_time_sec"],
                     }
                 )

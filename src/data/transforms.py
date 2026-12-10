@@ -7,6 +7,8 @@ environments. When PyTorch is installed, tensor outputs are produced directly.
 
 from __future__ import annotations
 
+import io
+import math
 import random
 from typing import Any, Sequence
 
@@ -28,6 +30,12 @@ GRAYSCALE_STD: tuple[float] = (0.5,)
 
 _RESAMPLE_BICUBIC = (
     Image.Resampling.BICUBIC if hasattr(Image, "Resampling") else Image.BICUBIC
+)
+_TRANSFORM_AFFINE = (
+    Image.Transform.AFFINE if hasattr(Image, "Transform") else Image.AFFINE
+)
+_TRANSFORM_PERSPECTIVE = (
+    Image.Transform.PERSPECTIVE if hasattr(Image, "Transform") else Image.PERSPECTIVE
 )
 
 
@@ -124,6 +132,203 @@ def resize_and_pad_pil(
     return canvas, valid_width
 
 
+def _fill_color_for_mode(mode: str, pad_value: int) -> int | tuple[int, ...]:
+    """Return a PIL fill color matching ``mode`` for scalar ``pad_value``."""
+    v = int(max(0, min(255, pad_value)))
+    if mode == "L":
+        return v
+    if mode == "RGB":
+        return (v, v, v)
+    if mode == "RGBA":
+        return (v, v, v, 255)
+    return v
+
+
+def _solve_perspective_coeffs(
+    dst_points: Sequence[tuple[float, float]],
+    src_points: Sequence[tuple[float, float]],
+) -> tuple[float, ...]:
+    """Solve 8 perspective transform coefficients mapping dst -> src for PIL."""
+    matrix: list[list[float]] = []
+    rhs: list[float] = []
+    for (x_dst, y_dst), (x_src, y_src) in zip(dst_points, src_points):
+        matrix.append([x_dst, y_dst, 1.0, 0.0, 0.0, 0.0, -x_src * x_dst, -x_src * y_dst])
+        rhs.append(x_src)
+        matrix.append([0.0, 0.0, 0.0, x_dst, y_dst, 1.0, -y_src * x_dst, -y_src * y_dst])
+        rhs.append(y_src)
+    coeffs = np.linalg.solve(
+        np.asarray(matrix, dtype=np.float64),
+        np.asarray(rhs, dtype=np.float64),
+    )
+    return tuple(float(c) for c in coeffs.tolist())
+
+
+def _apply_width_jitter(
+    image: Image.Image,
+    width_jitter: float,
+    max_image_width: int | None,
+    gen: random.Random,
+) -> Image.Image:
+    """Horizontally scale width by ``1 +/- width_jitter`` before optional width cap."""
+    orig_w, orig_h = image.size
+    if orig_w <= 1 or width_jitter <= 0:
+        return image
+    scale = gen.uniform(max(0.5, 1.0 - width_jitter), 1.0 + width_jitter)
+    new_w = max(1, int(round(orig_w * scale)))
+    if max_image_width is not None and max_image_width > 0:
+        new_w = min(int(max_image_width), new_w)
+    if new_w == orig_w:
+        return image
+    return image.resize((new_w, orig_h), resample=_RESAMPLE_BICUBIC)
+
+
+def _apply_rotation(
+    image: Image.Image,
+    rotation_deg: float,
+    pad_value: int,
+    gen: random.Random,
+) -> Image.Image:
+    """Apply mild in-plane rotation preserving image dimensions."""
+    if rotation_deg <= 0:
+        return image
+    angle = gen.uniform(-rotation_deg, rotation_deg)
+    if abs(angle) < 1e-4:
+        return image
+    fill = _fill_color_for_mode(image.mode, pad_value)
+    return image.rotate(angle, resample=_RESAMPLE_BICUBIC, expand=False, fillcolor=fill)
+
+
+def _apply_shear(
+    image: Image.Image,
+    shear_deg: float,
+    pad_value: int,
+    gen: random.Random,
+) -> Image.Image:
+    """Apply mild horizontal shear around vertical center."""
+    if shear_deg <= 0:
+        return image
+    angle = gen.uniform(-shear_deg, shear_deg)
+    if abs(angle) < 1e-4:
+        return image
+    shear = math.tan(math.radians(angle))
+    w, h = image.size
+    fill = _fill_color_for_mode(image.mode, pad_value)
+    coeffs = (1.0, shear, -shear * (h / 2.0), 0.0, 1.0, 0.0)
+    return image.transform(
+        (w, h),
+        _TRANSFORM_AFFINE,
+        coeffs,
+        resample=_RESAMPLE_BICUBIC,
+        fillcolor=fill,
+    )
+
+
+def _apply_perspective(
+    image: Image.Image,
+    strength: float,
+    pad_value: int,
+    gen: random.Random,
+) -> Image.Image:
+    """Apply mild random perspective warp while keeping text legible."""
+    w, h = image.size
+    if strength <= 0 or w < 4 or h < 4:
+        return image
+    dx_max = float(min(w, h)) * strength
+    dy_max = float(h) * strength
+    dst = [(0.0, 0.0), (float(w), 0.0), (float(w), float(h)), (0.0, float(h))]
+    src = [
+        (x + gen.uniform(-dx_max, dx_max), y + gen.uniform(-dy_max, dy_max))
+        for x, y in dst
+    ]
+    try:
+        coeffs = _solve_perspective_coeffs(dst, src)
+    except np.linalg.LinAlgError:  # pragma: no cover - degenerate corner sample
+        return image
+    fill = _fill_color_for_mode(image.mode, pad_value)
+    return image.transform(
+        (w, h),
+        _TRANSFORM_PERSPECTIVE,
+        coeffs,
+        resample=_RESAMPLE_BICUBIC,
+        fillcolor=fill,
+    )
+
+
+def _apply_gaussian_noise(
+    image: Image.Image,
+    noise_std: float,
+    gen: random.Random,
+) -> Image.Image:
+    """Add deterministic zero-mean Gaussian pixel noise in [0, 255]."""
+    if noise_std <= 0:
+        return image
+    arr = np.asarray(image, dtype=np.float32)
+    np_rng = np.random.default_rng(gen.randrange(0, 2**32))
+    noise = np_rng.normal(0.0, float(noise_std), size=arr.shape).astype(np.float32)
+    noisy = np.clip(arr + noise, 0.0, 255.0).round().astype(np.uint8)
+    return Image.fromarray(noisy, mode=image.mode)
+
+
+def _apply_jpeg_compression(
+    image: Image.Image,
+    quality_range: tuple[int, int],
+    gen: random.Random,
+) -> Image.Image:
+    """Simulate JPEG compression artifacts via an in-memory roundtrip."""
+    lo, hi = int(quality_range[0]), int(quality_range[1])
+    lo = max(1, min(95, lo))
+    hi = max(lo, min(95, hi))
+    quality = gen.randint(lo, hi)
+    orig_mode = image.mode
+    enc_img = image if orig_mode in ("RGB", "L") else image.convert("RGB")
+    buf = io.BytesIO()
+    enc_img.save(buf, format="JPEG", quality=quality)
+    buf.seek(0)
+    with Image.open(buf) as decoded:
+        decoded.load()
+        out = decoded.convert(orig_mode) if decoded.mode != orig_mode else decoded.copy()
+    return out
+
+
+def _apply_random_erasing(
+    image: Image.Image,
+    area_ratio_range: tuple[float, float],
+    pad_value: int,
+    gen: random.Random,
+) -> Image.Image:
+    """Occlude a small rectangular patch to improve robustness to faded/smudged print."""
+    w, h = image.size
+    if w < 8 or h < 8:
+        return image
+    lo, hi = float(area_ratio_range[0]), float(area_ratio_range[1])
+    if hi <= 0:
+        return image
+    lo = max(0.001, min(lo, hi))
+    target_area = gen.uniform(lo, hi) * float(w * h)
+    min_ph = max(2, int(round(h * 0.10)))
+    max_ph = max(min_ph, int(round(h * 0.35)))
+    ph = min(h - 1, gen.randint(min_ph, max_ph))
+    max_pw = max(2, min(w - 1, int(round(w * 0.15))))
+    pw = max(2, min(max_pw, int(round(target_area / float(ph)))))
+    if pw >= w or ph >= h:
+        return image
+
+    x0 = gen.randint(0, w - pw)
+    y0 = gen.randint(0, h - ph)
+    arr = np.array(image, copy=True)
+    # Fill with either paper white (pad_value) or mean intensity (thermal fade).
+    if gen.random() < 0.5:
+        fill_val = int(max(0, min(255, pad_value)))
+        arr[y0 : y0 + ph, x0 : x0 + pw] = fill_val
+    else:
+        if arr.ndim == 2:
+            arr[y0 : y0 + ph, x0 : x0 + pw] = int(round(float(arr.mean())))
+        else:
+            mean_color = np.round(arr.mean(axis=(0, 1))).astype(np.uint8)
+            arr[y0 : y0 + ph, x0 : x0 + pw] = mean_color
+    return Image.fromarray(arr, mode=image.mode)
+
+
 def apply_receipt_augmentations(
     image: Image.Image,
     brightness_jitter: float = 0.15,
@@ -131,10 +336,50 @@ def apply_receipt_augmentations(
     blur_prob: float = 0.2,
     blur_radius_range: tuple[float, float] = (0.3, 1.0),
     rng: random.Random | None = None,
+    width_jitter: float = 0.0,
+    width_jitter_prob: float = 0.5,
+    max_image_width: int | None = None,
+    rotation_deg: float = 3.0,
+    rotation_prob: float = 0.3,
+    shear_deg: float = 3.0,
+    shear_prob: float = 0.3,
+    perspective_strength: float = 0.04,
+    perspective_prob: float = 0.25,
+    noise_std: float = 6.0,
+    noise_prob: float = 0.3,
+    jpeg_prob: float = 0.25,
+    jpeg_quality_range: tuple[int, int] = (45, 85),
+    erasing_prob: float = 0.2,
+    erasing_area_ratio_range: tuple[float, float] = (0.01, 0.04),
+    pad_value: int = 255,
 ) -> Image.Image:
-    """Apply mild photometric/blur augmentations suitable for thermal receipts."""
+    """Apply geometric and photometric augmentations tailored for thermal receipts.
+
+    Pure Pillow/NumPy implementation that works with or without PyTorch and is
+    fully deterministic when ``rng`` is a seeded ``random.Random`` instance.
+    Includes optional horizontal width jitter (before ``max_image_width`` cap),
+    mild rotation/shear (+/-3 deg), mild perspective warp, brightness/contrast
+    jitter, Gaussian blur, Gaussian noise, JPEG compression artifacts, and
+    small random erasing patches.
+    """
     gen = rng if rng is not None else random
     out = image
+
+    if width_jitter > 0 and width_jitter_prob > 0 and gen.random() < width_jitter_prob:
+        out = _apply_width_jitter(out, width_jitter, max_image_width, gen)
+
+    if rotation_deg > 0 and rotation_prob > 0 and gen.random() < rotation_prob:
+        out = _apply_rotation(out, rotation_deg, pad_value, gen)
+
+    if shear_deg > 0 and shear_prob > 0 and gen.random() < shear_prob:
+        out = _apply_shear(out, shear_deg, pad_value, gen)
+
+    if (
+        perspective_strength > 0
+        and perspective_prob > 0
+        and gen.random() < perspective_prob
+    ):
+        out = _apply_perspective(out, perspective_strength, pad_value, gen)
 
     if brightness_jitter > 0:
         factor = gen.uniform(max(0.1, 1.0 - brightness_jitter), 1.0 + brightness_jitter)
@@ -149,6 +394,15 @@ def apply_receipt_augmentations(
         radius = gen.uniform(lo, hi)
         if radius > 0:
             out = out.filter(ImageFilter.GaussianBlur(radius=radius))
+
+    if noise_std > 0 and noise_prob > 0 and gen.random() < noise_prob:
+        out = _apply_gaussian_noise(out, noise_std, gen)
+
+    if jpeg_prob > 0 and gen.random() < jpeg_prob:
+        out = _apply_jpeg_compression(out, jpeg_quality_range, gen)
+
+    if erasing_prob > 0 and gen.random() < erasing_prob:
+        out = _apply_random_erasing(out, erasing_area_ratio_range, pad_value, gen)
 
     return out
 
@@ -243,6 +497,20 @@ class ReceiptImageTransform:
         contrast_jitter: float = 0.15,
         blur_prob: float = 0.2,
         blur_radius_range: tuple[float, float] = (0.3, 1.0),
+        width_jitter: float = 0.15,
+        width_jitter_prob: float = 0.5,
+        rotation_deg: float = 3.0,
+        rotation_prob: float = 0.3,
+        shear_deg: float = 3.0,
+        shear_prob: float = 0.3,
+        perspective_strength: float = 0.04,
+        perspective_prob: float = 0.25,
+        noise_std: float = 6.0,
+        noise_prob: float = 0.3,
+        jpeg_prob: float = 0.25,
+        jpeg_quality_range: tuple[int, int] = (45, 85),
+        erasing_prob: float = 0.2,
+        erasing_area_ratio_range: tuple[float, float] = (0.01, 0.04),
         return_tensor: bool | None = None,
         return_width: bool = False,
         seed: int | None = None,
@@ -262,6 +530,20 @@ class ReceiptImageTransform:
         self.contrast_jitter = contrast_jitter
         self.blur_prob = blur_prob
         self.blur_radius_range = blur_radius_range
+        self.width_jitter = width_jitter
+        self.width_jitter_prob = width_jitter_prob
+        self.rotation_deg = rotation_deg
+        self.rotation_prob = rotation_prob
+        self.shear_deg = shear_deg
+        self.shear_prob = shear_prob
+        self.perspective_strength = perspective_strength
+        self.perspective_prob = perspective_prob
+        self.noise_std = noise_std
+        self.noise_prob = noise_prob
+        self.jpeg_prob = jpeg_prob
+        self.jpeg_quality_range = jpeg_quality_range
+        self.erasing_prob = erasing_prob
+        self.erasing_area_ratio_range = erasing_area_ratio_range
         self.return_tensor = TORCH_AVAILABLE if return_tensor is None else return_tensor
         self.return_width = return_width
         self._rng = random.Random(seed) if seed is not None else None
@@ -278,6 +560,8 @@ class ReceiptImageTransform:
         )
 
     def __call__(self, image: Image.Image) -> Any:
+        # Resize first without right-padding so width jitter & spatial warps operate
+        # cleanly on the actual text region before applying max_image_width cap/padding.
         processed, valid_width = resize_and_pad_pil(
             image,
             image_height=self.image_height,
@@ -285,7 +569,7 @@ class ReceiptImageTransform:
             channels=self.channels,
             pad_value=self.pad_value,
             keep_aspect_ratio=self.keep_aspect_ratio,
-            pad_to_max_width=self.pad_to_max_width,
+            pad_to_max_width=False,
         )
         if self.augment:
             processed = apply_receipt_augmentations(
@@ -295,7 +579,31 @@ class ReceiptImageTransform:
                 blur_prob=self.blur_prob,
                 blur_radius_range=self.blur_radius_range,
                 rng=self._rng,
+                width_jitter=self.width_jitter,
+                width_jitter_prob=self.width_jitter_prob,
+                max_image_width=self.max_image_width,
+                rotation_deg=self.rotation_deg,
+                rotation_prob=self.rotation_prob,
+                shear_deg=self.shear_deg,
+                shear_prob=self.shear_prob,
+                perspective_strength=self.perspective_strength,
+                perspective_prob=self.perspective_prob,
+                noise_std=self.noise_std,
+                noise_prob=self.noise_prob,
+                jpeg_prob=self.jpeg_prob,
+                jpeg_quality_range=self.jpeg_quality_range,
+                erasing_prob=self.erasing_prob,
+                erasing_area_ratio_range=self.erasing_area_ratio_range,
+                pad_value=self.pad_value,
             )
+            valid_width = int(processed.size[0])
+
+        if self.pad_to_max_width and valid_width < self.max_image_width:
+            mode = "RGB" if self.channels == 3 else "L"
+            fill = _fill_color_for_mode(mode, self.pad_value)
+            canvas = Image.new(mode, (self.max_image_width, self.image_height), color=fill)
+            canvas.paste(processed, (0, 0))
+            processed = canvas
 
         if self.return_tensor:
             output = pil_to_normalized_tensor(
@@ -382,7 +690,7 @@ def build_transforms_from_config(
     data_cfg = cfg.get("data", {})
     common = dict(
         image_height=int(data_cfg.get("image_height", 48)),
-        max_image_width=int(data_cfg.get("max_image_width", 384)),
+        max_image_width=int(data_cfg.get("max_image_width", 800)),
         channels=int(data_cfg.get("channels", 3)),
         pad_value=int(data_cfg.get("pad_value", 255)),
         keep_aspect_ratio=bool(data_cfg.get("keep_aspect_ratio", True)),
@@ -391,4 +699,10 @@ def build_transforms_from_config(
         return_width=return_width,
     )
     seed = cfg.get("project", {}).get("seed")
-    return build_train_transform(**common, seed=seed), build_eval_transform(**common)
+    augment = bool(data_cfg.get("augment", True))
+    train_tf = (
+        build_train_transform(**common, seed=seed)
+        if augment
+        else ReceiptImageTransform(**common, augment=False, normalize=True, seed=seed)
+    )
+    return train_tf, build_eval_transform(**common)
