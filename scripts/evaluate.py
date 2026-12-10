@@ -30,6 +30,7 @@ from src.engine import (  # noqa: E402
     set_by_dotted_key,
     set_seed,
 )
+from src.evaluation import evaluate_predictions_by_subset  # noqa: E402
 from src.models import build_model_from_config  # noqa: E402
 
 
@@ -178,6 +179,75 @@ def _resolve_vocab(
     )
 
 
+def _compute_subset_metrics(
+    predictions: list[dict[str, Any]],
+    split_records: list[Any],
+    *,
+    unicode_normalization: str | None = "NFC",
+) -> dict[str, dict[str, dict[str, Any]]]:
+    """Compute per-subset evaluation metrics from prediction records and split metadata."""
+    meta_by_path: dict[str, tuple[str, str | None]] = {}
+    for rec in split_records:
+        img_key = str(getattr(rec, "image_path", ""))
+        src_type = str(getattr(rec, "source_type", "single_line") or "single_line")
+        fld_type = getattr(rec, "field_type", None)
+        if img_key:
+            meta_by_path[img_key] = (src_type, str(fld_type) if fld_type else None)
+
+    pred_texts: list[str] = []
+    ref_texts: list[str] = []
+    image_paths: list[str] = []
+    source_types: list[str] = []
+    field_types: list[str | None] = []
+
+    positional_fallback = len(predictions) == len(split_records)
+    for idx, item in enumerate(predictions):
+        pred_texts.append(str(item.get("prediction", "")))
+        ref_texts.append(str(item.get("reference", "")))
+        img_path = str(item.get("image_path", ""))
+        image_paths.append(img_path)
+
+        if img_path in meta_by_path:
+            src_type, fld_type = meta_by_path[img_path]
+        elif positional_fallback:
+            rec = split_records[idx]
+            src_type = str(getattr(rec, "source_type", "single_line") or "single_line")
+            raw_fld = getattr(rec, "field_type", None)
+            fld_type = str(raw_fld) if raw_fld else None
+        else:
+            src_type, fld_type = "single_line", None
+
+        source_types.append(src_type)
+        field_types.append(fld_type)
+
+    return evaluate_predictions_by_subset(
+        pred_texts,
+        ref_texts,
+        source_types=source_types,
+        field_types=field_types,
+        image_paths=image_paths,
+        unicode_normalization=unicode_normalization,
+    )
+
+
+def format_subset_metrics_table(subset_metrics: dict[str, dict[str, dict[str, Any]]]) -> str:
+    """Format per-subset CER/WER/ExactMatch metrics into a concise text summary table."""
+    lines: list[str] = []
+    for dimension in ("source_type", "length_bucket", "script_type", "field_type"):
+        groups = subset_metrics.get(dimension)
+        if not groups:
+            continue
+        lines.append(f"  [{dimension}]")
+        for label, m in groups.items():
+            lines.append(
+                f"    {label:<28} n={int(m.get('num_samples', 0)):>5} | "
+                f"CER={float(m.get('cer', 0.0)) * 100.0:6.2f}% | "
+                f"WER={float(m.get('wer', 0.0)) * 100.0:6.2f}% | "
+                f"EM={float(m.get('exact_match', 0.0)) * 100.0:6.2f}%"
+            )
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI entrypoint for evaluation."""
     parser = build_parser()
@@ -245,14 +315,26 @@ def main(argv: list[str] | None = None) -> int:
         eval_loader,
         decode_strategy=args.decode_strategy,
         beam_width=args.beam_width,
-        return_predictions=args.save_predictions is not None,
+        return_predictions=True,
     )
 
     predictions = results.pop("predictions", None)
+    data_cfg = cfg.get("data", {})
+    unicode_norm = data_cfg.get("unicode_normalization", "NFC")
+    subset_metrics = (
+        _compute_subset_metrics(
+            predictions,
+            splits[args.split],
+            unicode_normalization=unicode_norm,
+        )
+        if predictions is not None
+        else {}
+    )
     summary_payload = {
         "split": args.split,
         "checkpoint": str(args.checkpoint),
         **results,
+        "subset_metrics": subset_metrics,
     }
 
     if args.output_dir is not None:
@@ -280,6 +362,10 @@ def main(argv: list[str] | None = None) -> int:
         f"WER={results['wer']:.4f} | "
         f"ExactMatch={results['exact_match']:.4f}"
     )
+    subset_table = format_subset_metrics_table(subset_metrics)
+    if subset_table:
+        print("Per-subset CER summary:")
+        print(subset_table)
     return 0
 
 

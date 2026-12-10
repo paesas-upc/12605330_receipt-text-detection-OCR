@@ -94,6 +94,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional override for data.batch_size.",
     )
     parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="Optional override for project.seed (random seed for reproducibility).",
+    )
+    parser.add_argument(
         "--device",
         type=str,
         default="auto",
@@ -160,6 +166,8 @@ def main(argv: list[str] | None = None) -> int:
         cli_overrides["training.epochs"] = int(args.epochs)
     if args.batch_size is not None:
         cli_overrides["data.batch_size"] = int(args.batch_size)
+    if args.seed is not None:
+        cli_overrides["project.seed"] = int(args.seed)
 
     for k, v in cli_overrides.items():
         set_by_dotted_key(cfg, k, v)

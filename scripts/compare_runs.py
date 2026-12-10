@@ -6,7 +6,10 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
+import statistics
 import sys
+from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -94,6 +97,15 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Append published KORIE baselines (PaddleOCR 15.84%% CER / 26.73%% WER, "
             "Attention-BiGRU 22.69%% CER / 44.47%% WER) with an explicit comparability footnote."
+        ),
+    )
+    parser.add_argument(
+        "--group-seeds",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help=(
+            "Aggregate multi-seed runs (e.g. *_seed42, *_seed123, *_seed777) into mean ± std "
+            "summary rows when multiple seed runs exist (default: enabled)."
         ),
     )
     parser.add_argument(
@@ -380,10 +392,12 @@ def load_run_record(
 
     model_cfg = cfg.get("model", {}) if isinstance(cfg.get("model"), dict) else {}
     data_cfg = cfg.get("data", {}) if isinstance(cfg.get("data"), dict) else {}
+    proj_cfg = cfg.get("project", {}) if isinstance(cfg.get("project"), dict) else {}
 
     model_head = model_cfg.get("sequence_head")
     backbone = model_cfg.get("backbone")
     split_mode = data_cfg.get("split_mode")
+    config_seed = _to_int(proj_cfg.get("seed"))
 
     raw_params = run_summary.get("model_params")
     params_total: int | None = None
@@ -463,9 +477,22 @@ def load_run_record(
 
     top_error_list = extract_top_errors(prediction_files, run_dir=run_dir, top_k=top_errors)
 
+    subset_metrics = primary_test.get("subset_metrics")
+    if not isinstance(subset_metrics, dict) or not subset_metrics:
+        subset_metrics = None
+        for payload in eval_results.values():
+            cand = payload.get("subset_metrics")
+            if isinstance(cand, dict) and cand:
+                subset_metrics = cand
+                break
+
+    _, name_seed = parse_seed_group(run_dir.name)
+    seed_val = name_seed if name_seed is not None else config_seed
+
     return {
         "run_name": run_dir.name,
         "run_dir": str(run_dir),
+        "seed": seed_val,
         "model_head": str(model_head) if model_head is not None else None,
         "backbone": str(backbone) if backbone is not None else None,
         "split_mode": str(split_mode) if split_mode is not None else None,
@@ -480,15 +507,110 @@ def load_run_record(
         "test_wer": _to_float(primary_test.get("wer")),
         "test_exact_match": _to_float(primary_test.get("exact_match")),
         "test_decode_strategy": primary_test.get("decode_strategy"),
+        "subset_metrics": subset_metrics,
         "eval_results": eval_results,
         "top_errors": top_error_list,
     }
+
+
+_SEED_SUFFIX_RE = re.compile(r"^(?P<base>.+?)[_-]seed(?P<seed>\d+)$", flags=re.IGNORECASE)
+
+_SUBSET_DIMENSIONS: tuple[str, ...] = (
+    "source_type",
+    "length_bucket",
+    "script_type",
+    "field_type",
+)
+
+
+def parse_seed_group(run_name: str) -> tuple[str, int | None]:
+    """Parse a run name like ``baseline_bigru_receipt_disjoint_seed42`` into ``(base, seed)``."""
+    match = _SEED_SUFFIX_RE.match(run_name.strip())
+    if not match:
+        return run_name, None
+    return match.group("base"), int(match.group("seed"))
+
+
+def _summarize_numeric(values: list[float]) -> dict[str, Any] | None:
+    if not values:
+        return None
+    mean_val = statistics.mean(values)
+    std_val = statistics.stdev(values) if len(values) >= 2 else 0.0
+    return {
+        "mean": mean_val,
+        "std": std_val,
+        "n": len(values),
+    }
+
+
+def aggregate_seed_groups(run_records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Group multi-seed runs sharing a base name and compute mean ± std (sample stdev)."""
+    grouped: dict[str, list[tuple[int, dict[str, Any]]]] = defaultdict(list)
+    order: list[str] = []
+
+    for rec in run_records:
+        run_name = str(rec.get("run_name") or "")
+        base, seed = parse_seed_group(run_name)
+        if seed is None:
+            continue
+        if base not in grouped:
+            order.append(base)
+        grouped[base].append((seed, rec))
+
+    summaries: list[dict[str, Any]] = []
+    for base in order:
+        members = grouped[base]
+        if len(members) < 2:
+            continue
+        members_sorted = sorted(members, key=lambda pair: pair[0])
+        seeds = [pair[0] for pair in members_sorted]
+        recs = [pair[1] for pair in members_sorted]
+
+        def _collect(key: str) -> list[float]:
+            vals: list[float] = []
+            for r in recs:
+                v = _to_float(r.get(key))
+                if v is not None:
+                    vals.append(v)
+            return vals
+
+        first_head = next((r.get("model_head") for r in recs if r.get("model_head")), None)
+        first_split = next((r.get("split_mode") for r in recs if r.get("split_mode")), None)
+        first_params = next((r.get("params_total") for r in recs if r.get("params_total") is not None), None)
+
+        summaries.append(
+            {
+                "group_name": base,
+                "model_head": first_head,
+                "split_mode": first_split,
+                "params_total": first_params,
+                "num_seeds": len(recs),
+                "seeds": seeds,
+                "run_names": [str(r.get("run_name") or "") for r in recs],
+                "best_val_cer": _summarize_numeric(_collect("best_val_cer")),
+                "best_val_wer": _summarize_numeric(_collect("best_val_wer")),
+                "test_cer": _summarize_numeric(_collect("test_cer")),
+                "test_wer": _summarize_numeric(_collect("test_wer")),
+                "test_exact_match": _summarize_numeric(_collect("test_exact_match")),
+                "train_time_sec": _summarize_numeric(_collect("train_time_sec")),
+            }
+        )
+
+    return summaries
 
 
 def _fmt_pct(value: float | None) -> str:
     if value is None:
         return "—"
     return f"{value * 100.0:.2f}%"
+
+
+def _fmt_pct_mean_std(stat: dict[str, Any] | None) -> str:
+    if not isinstance(stat, dict) or stat.get("mean") is None:
+        return "—"
+    mean_pct = float(stat["mean"]) * 100.0
+    std_pct = float(stat.get("std", 0.0)) * 100.0
+    return f"{mean_pct:.2f}% ± {std_pct:.2f}%"
 
 
 def _fmt_params(value: int | None) -> str:
@@ -523,8 +645,9 @@ def build_markdown_report(
     *,
     include_korie_baselines: bool = False,
     top_errors: int = 10,
+    seed_groups: list[dict[str, Any]] | None = None,
 ) -> str:
-    """Format run comparison results (and optional baselines + top errors) as Markdown."""
+    """Format run comparison results (and optional multi-seed summary, baselines, subsets, top errors) as Markdown."""
     lines: list[str] = [
         "# FairShare OCR Experiment Comparison",
         "",
@@ -552,8 +675,72 @@ def build_markdown_report(
             )
         )
 
+    if seed_groups:
+        lines.extend(
+            [
+                "",
+                "## Multi-Seed Summary (Mean ± Std)",
+                "",
+                "| Group | Model Head | Split Mode | Seeds | Best Val CER | Best Val WER | Test CER | Test WER | Exact Match |",
+                "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+            ]
+        )
+        for grp in seed_groups:
+            seeds_str = ",".join(str(s) for s in grp.get("seeds", []))
+            lines.append(
+                "| {group} | {head} | {split} | {seeds} | {val_cer} | {val_wer} | {test_cer} | {test_wer} | {em} |".format(
+                    group=_md_escape(str(grp.get("group_name") or "—")),
+                    head=_md_escape(str(grp.get("model_head") or "—")),
+                    split=_md_escape(str(grp.get("split_mode") or "—")),
+                    seeds=f"{grp.get('num_seeds', 0)} ({seeds_str})",
+                    val_cer=_fmt_pct_mean_std(grp.get("best_val_cer")),
+                    val_wer=_fmt_pct_mean_std(grp.get("best_val_wer")),
+                    test_cer=_fmt_pct_mean_std(grp.get("test_cer")),
+                    test_wer=_fmt_pct_mean_std(grp.get("test_wer")),
+                    em=_fmt_pct_mean_std(grp.get("test_exact_match")),
+                )
+            )
+
     if include_korie_baselines:
         lines.extend(["", KORIE_COMPARABILITY_FOOTNOTE])
+
+    runs_with_subsets = [r for r in run_records if isinstance(r.get("subset_metrics"), dict) and r.get("subset_metrics")]
+    if runs_with_subsets:
+        lines.extend(["", "## Per-Subset CER Breakdown"])
+        for dim in _SUBSET_DIMENSIONS:
+            subset_keys: list[str] = []
+            seen_keys: set[str] = set()
+            for r in runs_with_subsets:
+                dim_map = r["subset_metrics"].get(dim)
+                if isinstance(dim_map, dict):
+                    for k in dim_map:
+                        if k not in seen_keys:
+                            seen_keys.add(k)
+                            subset_keys.append(k)
+            if not subset_keys:
+                continue
+            header_cols = ["Subset"] + [f"{_md_escape(str(r['run_name']))} (CER / N)" for r in runs_with_subsets]
+            align_cols = ["---"] + ["---:"] * len(runs_with_subsets)
+            lines.extend(
+                [
+                    "",
+                    f"### By `{dim}`",
+                    "",
+                    "| " + " | ".join(header_cols) + " |",
+                    "| " + " | ".join(align_cols) + " |",
+                ]
+            )
+            for skey in subset_keys:
+                row_cells = [_md_escape(skey)]
+                for r in runs_with_subsets:
+                    entry = (r["subset_metrics"].get(dim) or {}).get(skey)
+                    if isinstance(entry, dict) and entry.get("cer") is not None:
+                        cer_str = _fmt_pct(_to_float(entry.get("cer")))
+                        n_val = _to_int(entry.get("num_samples"))
+                        row_cells.append(f"{cer_str} ({n_val})" if n_val is not None else cer_str)
+                    else:
+                        row_cells.append("—")
+                lines.append("| " + " | ".join(row_cells) + " |")
 
     if top_errors > 0 and any(r.get("top_errors") for r in run_records):
         lines.extend(["", f"## Top-{top_errors} Worst-CER Prediction Errors"])
@@ -590,15 +777,20 @@ def compare_runs(
     eval_pattern: str = "eval_*.json",
     include_korie_baselines: bool = False,
     top_errors: int = 10,
+    group_seeds: bool = True,
 ) -> tuple[dict[str, Any], str]:
     """Compare ``run_dirs`` and return ``(json_payload, markdown_report)``."""
     records = [
         load_run_record(rdir, eval_pattern=eval_pattern, top_errors=top_errors)
         for rdir in run_dirs
     ]
+    seed_groups = aggregate_seed_groups(records) if group_seeds else []
+
     payload: dict[str, Any] = {
         "runs": records,
     }
+    if seed_groups:
+        payload["seed_groups"] = seed_groups
     if include_korie_baselines:
         payload["korie_baselines"] = [dict(b) for b in KORIE_PUBLISHED_BASELINES]
         payload["comparability_footnote"] = KORIE_COMPARABILITY_FOOTNOTE
@@ -607,6 +799,7 @@ def compare_runs(
         records,
         include_korie_baselines=include_korie_baselines,
         top_errors=top_errors,
+        seed_groups=seed_groups,
     )
     return payload, markdown
 
@@ -638,6 +831,7 @@ def main(argv: list[str] | None = None) -> int:
         eval_pattern=args.eval_file,
         include_korie_baselines=bool(args.include_korie_baselines),
         top_errors=int(args.top_errors),
+        group_seeds=bool(args.group_seeds),
     )
 
     if args.markdown_out is not None:
