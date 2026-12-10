@@ -14,6 +14,19 @@ from typing import Any, Iterable, Mapping, Sequence
 from src.data.korie_inspect import CANONICAL_SPLITS, load_korie_splits
 
 
+def infer_field_type(image_path: str | Path) -> str | None:
+    """Infer KORIE field type from filename stem after the first underscore.
+
+    For example, ``IMG00001_Item_Unit_Price.jpg`` -> ``"Item_Unit_Price"``.
+    Returns ``None`` when the filename stem contains no underscore.
+    """
+    stem = Path(image_path).stem
+    if "_" not in stem:
+        return None
+    _, field_type = stem.split("_", 1)
+    return field_type or None
+
+
 @dataclass(slots=True)
 class SampleRecord:
     """Single OCR crop sample belonging to a receipt and dataset split."""
@@ -22,22 +35,34 @@ class SampleRecord:
     text: str
     receipt_id: str
     split: str
+    field_type: str | None = None
+    source_type: str = "single_line"
 
     def __post_init__(self) -> None:
         self.image_path = str(self.image_path)
+        if self.field_type is None:
+            self.field_type = infer_field_type(self.image_path)
+        if not self.source_type:
+            self.source_type = "single_line"
 
-    def to_dict(self) -> dict[str, str]:
+    def to_dict(self) -> dict[str, Any]:
         """Serialize record to a JSON-compatible dictionary."""
         return asdict(self)
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> SampleRecord:
         """Deserialize a SampleRecord from a dictionary."""
+        raw_field_type = data.get("field_type")
+        field_type = str(raw_field_type) if raw_field_type is not None else None
+        raw_source_type = data.get("source_type")
+        source_type = str(raw_source_type) if raw_source_type is not None else "single_line"
         return cls(
             image_path=str(data["image_path"]),
             text=str(data["text"]),
             receipt_id=str(data["receipt_id"]),
             split=str(data["split"]),
+            field_type=field_type,
+            source_type=source_type,
         )
 
 
@@ -171,6 +196,8 @@ def build_receipt_disjoint_splits(
                         text=rec.text,
                         receipt_id=rec.receipt_id,
                         split=split_name,
+                        field_type=rec.field_type,
+                        source_type=rec.source_type,
                     )
                 )
         result[split_name].sort(key=lambda rec: (rec.receipt_id, rec.image_path))
@@ -235,7 +262,7 @@ def save_split_manifest(
     out_path.parent.mkdir(parents=True, exist_ok=True)
     anchor = Path(base_dir).resolve() if base_dir is not None else out_path.resolve().parent
 
-    serialized_splits: dict[str, list[dict[str, str]]] = {}
+    serialized_splits: dict[str, list[dict[str, Any]]] = {}
     for split_name, records in splits.items():
         serialized_splits[split_name] = [
             {
@@ -243,6 +270,8 @@ def save_split_manifest(
                 "text": rec.text,
                 "receipt_id": rec.receipt_id,
                 "split": rec.split,
+                "field_type": rec.field_type,
+                "source_type": rec.source_type,
             }
             for rec in records
         ]
@@ -279,12 +308,18 @@ def load_split_manifest(
         for entry in entries:
             raw_img = Path(entry["image_path"])
             resolved_img = raw_img if raw_img.is_absolute() else (anchor / raw_img).resolve()
+            raw_field_type = entry.get("field_type")
+            field_type = str(raw_field_type) if raw_field_type is not None else None
+            raw_source_type = entry.get("source_type")
+            source_type = str(raw_source_type) if raw_source_type is not None else "single_line"
             loaded_records.append(
                 SampleRecord(
                     image_path=str(resolved_img),
                     text=str(entry["text"]),
                     receipt_id=str(entry["receipt_id"]),
                     split=str(entry.get("split", split_name)),
+                    field_type=field_type,
+                    source_type=source_type,
                 )
             )
         splits[split_name] = loaded_records

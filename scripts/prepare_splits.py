@@ -13,6 +13,7 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from src.data.multiline import expand_multiline_records  # noqa: E402
 from src.data.splits import (  # noqa: E402
     CANONICAL_SPLITS,
     SampleRecord,
@@ -75,7 +76,69 @@ def build_parser() -> argparse.ArgumentParser:
         default=1,
         help="Minimum character frequency to include in train vocab (default: 1).",
     )
+    parser.add_argument(
+        "--split-multiline",
+        action="store_true",
+        default=False,
+        help="Split multi-line KORIE column crops into single-line crops via horizontal projection.",
+    )
+    parser.add_argument(
+        "--split-crops-dir",
+        type=Path,
+        default=None,
+        help=(
+            "Directory to save split single-line crops when --split-multiline is set "
+            "(default: <output_dir>/split_crops)."
+        ),
+    )
     return parser
+
+
+def _expand_splits_multiline(
+    splits: Mapping[str, Sequence[SampleRecord]],
+    output_dir: Path,
+    *,
+    data_root: Path,
+) -> tuple[dict[str, list[SampleRecord]], dict[str, Any]]:
+    """Run ``expand_multiline_records`` independently per split, preserving disjointness."""
+    expanded_splits: dict[str, list[SampleRecord]] = {}
+    per_split: dict[str, dict[str, Any]] = {}
+    sum_keys = (
+        "input_records",
+        "output_records",
+        "single_line_records",
+        "multiline_candidates",
+        "multiline_matched",
+        "multiline_unmatched",
+        "recovered_lines",
+        "kept_unmatched",
+        "skipped_unmatched",
+        "unreadable_images",
+    )
+    totals: dict[str, Any] = {key: 0 for key in sum_keys}
+
+    for split_name in CANONICAL_SPLITS:
+        recs = splits.get(split_name, [])
+        expanded_recs, split_stats = expand_multiline_records(
+            recs,
+            output_dir,
+            data_root=data_root,
+        )
+        expanded_splits[split_name] = expanded_recs
+        per_split[split_name] = split_stats
+        for key in sum_keys:
+            totals[key] += int(split_stats[key])
+
+    totals["match_rate"] = (
+        totals["multiline_matched"] / totals["multiline_candidates"]
+        if totals["multiline_candidates"] > 0
+        else 0.0
+    )
+    return expanded_splits, {
+        "output_dir": str(output_dir),
+        "totals": totals,
+        "per_split": per_split,
+    }
 
 
 def _summarize_split_mode(
@@ -84,6 +147,7 @@ def _summarize_split_mode(
     vocab: CharVocab,
     manifest_path: Path,
     vocab_path: Path,
+    multiline_stats: Mapping[str, Any] | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """Build a human-readable summary and stats dict for one split mode."""
     disjoint = check_receipt_disjointness(splits)
@@ -127,12 +191,31 @@ def _summarize_split_mode(
         ]
     )
 
-    stats = {
+    stats: dict[str, Any] = {
         "disjointness": disjoint,
         "vocab_size": len(vocab),
         "val_oov": val_oov,
         "test_oov": test_oov,
     }
+    if multiline_stats is not None:
+        totals = multiline_stats["totals"]
+        lines.append(
+            "  Multiline recovery  : "
+            f"candidates={totals['multiline_candidates']}, "
+            f"matched={totals['multiline_matched']} ({totals['match_rate']:.2%}), "
+            f"unmatched={totals['multiline_unmatched']}, "
+            f"recovered_lines={totals['recovered_lines']}, "
+            f"skipped={totals['skipped_unmatched']}"
+        )
+        for split_name in CANONICAL_SPLITS:
+            st = multiline_stats["per_split"][split_name]
+            lines.append(
+                f"    * {split_name:<5} | candidates={st['multiline_candidates']:>4} "
+                f"| matched={st['multiline_matched']:>4} "
+                f"| unmatched={st['multiline_unmatched']:>4} "
+                f"| recovered={st['recovered_lines']:>5}"
+            )
+        stats["multiline"] = dict(multiline_stats)
     return "\n".join(lines), stats
 
 
@@ -145,6 +228,8 @@ def prepare_splits(
     test_ratio: float = 0.15,
     seed: int = 42,
     min_freq: int = 1,
+    split_multiline: bool = False,
+    split_crops_dir: str | Path | None = None,
 ) -> dict[str, Any]:
     """Build and save official & receipt-disjoint manifests and train vocabularies."""
     data_root = Path(data_dir)
@@ -160,6 +245,25 @@ def prepare_splits(
         seed=seed,
     )
 
+    official_multiline_stats: dict[str, Any] | None = None
+    disjoint_multiline_stats: dict[str, Any] | None = None
+    if split_multiline:
+        crops_root = (
+            Path(split_crops_dir)
+            if split_crops_dir is not None
+            else (out_root / "split_crops")
+        )
+        official_splits, official_multiline_stats = _expand_splits_multiline(
+            official_splits,
+            crops_root / "official",
+            data_root=data_root,
+        )
+        disjoint_splits, disjoint_multiline_stats = _expand_splits_multiline(
+            disjoint_splits,
+            crops_root / "receipt_disjoint",
+            data_root=data_root,
+        )
+
     official_vocab = CharVocab.from_texts(
         (rec.text for rec in official_splits["train"]),
         min_freq=min_freq,
@@ -169,29 +273,39 @@ def prepare_splits(
         min_freq=min_freq,
     )
 
+    official_meta: dict[str, Any] = {
+        "split_mode": "official",
+        "min_freq": min_freq,
+        "split_multiline": split_multiline,
+    }
+    if official_multiline_stats is not None:
+        official_meta["multiline_stats"] = official_multiline_stats["totals"]
+
     official_manifest_path = save_split_manifest(
         official_splits,
         out_root / "official_splits.json",
         base_dir=data_root,
-        metadata={
-            "split_mode": "official",
-            "min_freq": min_freq,
-        },
+        metadata=official_meta,
     )
     official_vocab_path = official_vocab.save(out_root / "official_vocab.json")
+
+    disjoint_meta: dict[str, Any] = {
+        "split_mode": "receipt_disjoint",
+        "train_ratio": train_ratio,
+        "val_ratio": val_ratio,
+        "test_ratio": test_ratio,
+        "seed": seed,
+        "min_freq": min_freq,
+        "split_multiline": split_multiline,
+    }
+    if disjoint_multiline_stats is not None:
+        disjoint_meta["multiline_stats"] = disjoint_multiline_stats["totals"]
 
     disjoint_manifest_path = save_split_manifest(
         disjoint_splits,
         out_root / "receipt_disjoint_splits.json",
         base_dir=data_root,
-        metadata={
-            "split_mode": "receipt_disjoint",
-            "train_ratio": train_ratio,
-            "val_ratio": val_ratio,
-            "test_ratio": test_ratio,
-            "seed": seed,
-            "min_freq": min_freq,
-        },
+        metadata=disjoint_meta,
     )
     disjoint_vocab_path = disjoint_vocab.save(out_root / "receipt_disjoint_vocab.json")
 
@@ -201,6 +315,7 @@ def prepare_splits(
         official_vocab,
         official_manifest_path,
         official_vocab_path,
+        multiline_stats=official_multiline_stats,
     )
     disjoint_text, disjoint_stats = _summarize_split_mode(
         "receipt_disjoint",
@@ -208,6 +323,7 @@ def prepare_splits(
         disjoint_vocab,
         disjoint_manifest_path,
         disjoint_vocab_path,
+        multiline_stats=disjoint_multiline_stats,
     )
 
     summary = "\n\n".join(
@@ -246,6 +362,8 @@ def main(argv: list[str] | None = None) -> int:
         test_ratio=args.test_ratio,
         seed=args.seed,
         min_freq=args.min_freq,
+        split_multiline=args.split_multiline,
+        split_crops_dir=args.split_crops_dir,
     )
     print(result["summary"])
 

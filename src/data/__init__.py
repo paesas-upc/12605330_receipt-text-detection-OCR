@@ -21,11 +21,19 @@ from src.data.korie_inspect import (
     load_korie_splits,
     verify_split_disjointness,
 )
+from src.data.multiline import (
+    ctc_min_length,
+    detect_horizontal_line_bands,
+    expand_multiline_records,
+    is_multiline_candidate,
+    split_multiline_crop,
+)
 from src.data.splits import (
     CANONICAL_SPLITS,
     SampleRecord,
     build_receipt_disjoint_splits,
     check_receipt_disjointness,
+    infer_field_type,
     load_official_korie_splits,
     load_split_manifest,
     save_split_manifest,
@@ -80,11 +88,18 @@ __all__ = [
     "UNK_TOKEN",
     "CharVocab",
     "normalize_text",
+    # Multiline splitting
+    "ctc_min_length",
+    "detect_horizontal_line_bands",
+    "expand_multiline_records",
+    "is_multiline_candidate",
+    "split_multiline_crop",
     # Splits
     "CANONICAL_SPLITS",
     "SampleRecord",
     "build_receipt_disjoint_splits",
     "check_receipt_disjointness",
+    "infer_field_type",
     "load_official_korie_splits",
     "load_split_manifest",
     "save_split_manifest",
