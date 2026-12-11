@@ -420,6 +420,34 @@ class TestKorieIEEvaluation(unittest.TestCase):
         with self.assertRaises(ValueError):
             evaluate_structured_extraction([ParsedReceipt()], [])
 
+    def test_load_korie_ie_csv_and_comma_item_parsing(self) -> None:
+        csv_content = (
+            "image_name,Item_Name,class,Brand,Weight,Number of units,Size of units,Price,Total Price,Pack,Unit\n"
+            'IMG00460,"01 냉동완두콩, 2,490, 1, 2,490",,,,1,,2490.0,2490.0,,\n'
+            'IMG00378,"데일리콤마 오드 퍼퓸(나이, 3,000, 2, [1043654], 6,000",,,,2,,3000.0,6000.0,,\n'
+            'IMG00044,"[1036971], 더블냉장고탈취제 (녹차+술), 3,000, 1, 3,000",,,,1,,3000.0,3000.0,,\n'
+            'IMG00378,"페리오 스케일링케어 쿨링민, 1, [1038003], 2,000, 2,000",,,,1,,2000.0,2000.0,,\n'
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            # Even when saved with a .json suffix (as downloaded from Drive), CSV loads cleanly.
+            csv_as_json = tmp_path / "korie_ie_test.json"
+            csv_as_json.write_text(csv_content, encoding="utf-8")
+
+            records = load_korie_ie_annotations(tmp_path)
+            self.assertEqual(len(records), 3)  # grouped by image_name: 460, 378, 044
+            by_id = {rec["id"]: rec for rec in records}
+            self.assertEqual(len(by_id["IMG00378"]["items"]), 2)
+            self.assertEqual(by_id["IMG00460"]["items"][0]["name"], "냉동완두콩")
+            self.assertEqual(by_id["IMG00460"]["items"][0]["total_price"], 2490.0)
+            self.assertEqual(by_id["IMG00044"]["items"][0]["name"], "더블냉장고탈취제 (녹차+술)")
+
+            parser = RuleBasedReceiptParser()
+            preds = [parser.parse(rec["lines"]) for rec in records]
+            metrics = evaluate_structured_extraction(preds, records)
+            self.assertAlmostEqual(metrics["overall_f1"], 1.0)
+            self.assertIsNone(preds[0].merchant_name)
+
 
 if __name__ == "__main__":
     unittest.main()

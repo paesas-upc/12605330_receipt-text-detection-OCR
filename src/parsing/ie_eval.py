@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import json
 from pathlib import Path
 import re
@@ -392,37 +393,127 @@ def _extract_records_from_json_payload(
     return []
 
 
+_CSV_BARCODE_RE = re.compile(r"^(?:\[\d+\]|\d{7,})$")
+_CSV_LEADING_IDX_RE = re.compile(r"^\s*\d{1,3}(?:[*.)]\s*|\s+)")
+_CSV_NUMERIC_SEG_RE = re.compile(r"^-?\d{1,3}(?:,\d{3})*(?:\.\d+)?(?:\s*[#*])?$")
+
+
+def _extract_csv_item_name(raw_item_line: str) -> str:
+    """Extract clean item name from a KORIE comma-separated ``Item_Name`` row."""
+    segments = [seg.strip() for seg in raw_item_line.split(", ") if seg.strip()]
+    for seg in segments:
+        cleaned = seg.rstrip("#* ").strip()
+        if not cleaned:
+            continue
+        if _CSV_BARCODE_RE.match(cleaned) or _CSV_NUMERIC_SEG_RE.match(cleaned):
+            continue
+        name = _CSV_LEADING_IDX_RE.sub("", cleaned).strip()
+        if name:
+            return name
+    return raw_item_line.strip()
+
+
+def _load_korie_ie_csv(csv_path: Path) -> list[dict[str, Any]]:
+    """Load KORIE Item Information Extraction CSV grouped by ``image_name``."""
+    grouped: dict[str, dict[str, Any]] = {}
+    with csv_path.open("r", encoding="utf-8-sig", newline="") as fh:
+        reader = csv.DictReader(fh)
+        for row_idx, row in enumerate(reader):
+            if not row:
+                continue
+            image_name = (
+                row.get("image_name")
+                or row.get("Image_Name")
+                or row.get("receipt_id")
+                or f"{csv_path.stem}_{row_idx}"
+            ).strip()
+            raw_line = (row.get("Item_Name") or row.get("item_name") or "").strip()
+            if not raw_line:
+                continue
+
+            qty = parse_number(row.get("Number of units") or row.get("Quantity"))
+            unit_price = parse_number(row.get("Price"))
+            total_price = parse_number(row.get("Total Price") or row.get("TotalPrice"))
+            unit = (
+                (row.get("Unit") or "").strip()
+                or (row.get("Weight") or "").strip()
+                or (row.get("Size of units") or "").strip()
+                or (row.get("Pack") or "").strip()
+                or None
+            )
+
+            entry = grouped.setdefault(
+                image_name,
+                {
+                    "id": image_name,
+                    "merchant_name": None,
+                    "transaction_date": None,
+                    "transaction_time": None,
+                    "subtotal": None,
+                    "total_tax": None,
+                    "total": None,
+                    "items": [],
+                    "lines": [],
+                },
+            )
+            entry["lines"].append(raw_line)
+            entry["items"].append(
+                {
+                    "name": _extract_csv_item_name(raw_line),
+                    "quantity": qty,
+                    "unit": unit,
+                    "unit_price": unit_price,
+                    "total_price": total_price,
+                }
+            )
+    return list(grouped.values())
+
+
+def _is_json_file_content(file_path: Path) -> bool:
+    """Peek at the first non-whitespace character to distinguish JSON from CSV."""
+    with file_path.open("r", encoding="utf-8-sig") as fh:
+        while True:
+            chunk = fh.read(256)
+            if not chunk:
+                return False
+            stripped = chunk.lstrip()
+            if stripped:
+                return stripped[0] in ("{", "[")
+
+
 def load_korie_ie_annotations(path: str | Path) -> list[dict[str, Any]]:
-    """Load KORIE Information Extraction annotations from a JSON file or directory.
+    """Load KORIE Information Extraction annotations from JSON/CSV files or a directory.
 
     Supports:
+    - KORIE's official Item Information Extraction CSV format (columns
+      ``image_name,Item_Name,...,Number of units,Price,Total Price,...``),
+      including when downloaded with a ``.csv`` or ``.json`` extension.
     - A single ``.json`` file containing a list of receipt annotations, a wrapped
       dict (``samples``/``receipts``/``data``/``annotations``), or a single receipt.
-    - A directory containing per-receipt ``.json`` files (searched recursively,
-      sorted deterministically).
-    - KORIE PascalCase fields (``MerchantName``, ``TransactionDate``,
-      ``TransactionTime``, ``Total``, ``Subtotal``, ``TotalTax``,
-      ``Item``/``Description``, ``Quantity``, ``Price``, ``TotalPrice``),
-      canonical snake_case fields, parallel column lists, and ``{label, text}``
-      entity-list layouts.
+    - A directory containing per-receipt ``.json`` and/or ``.csv`` files.
     """
     target = Path(path)
     if not target.exists():
         raise FileNotFoundError(f"KORIE IE annotation path does not exist: {target}")
 
-    json_files: list[Path]
+    data_files: list[Path]
     if target.is_dir():
-        json_files = sorted(target.rglob("*.json"))
+        data_files = sorted(
+            set(target.rglob("*.json")) | set(target.rglob("*.csv"))
+        )
     else:
-        json_files = [target]
+        data_files = [target]
 
     records: list[dict[str, Any]] = []
-    for json_file in json_files:
-        with json_file.open("r", encoding="utf-8") as fh:
-            payload = json.load(fh)
-        records.extend(
-            _extract_records_from_json_payload(payload, source_stem=json_file.stem)
-        )
+    for data_file in data_files:
+        if data_file.suffix.lower() == ".csv" or not _is_json_file_content(data_file):
+            records.extend(_load_korie_ie_csv(data_file))
+        else:
+            with data_file.open("r", encoding="utf-8-sig") as fh:
+                payload = json.load(fh)
+            records.extend(
+                _extract_records_from_json_payload(payload, source_stem=data_file.stem)
+            )
     return records
 
 

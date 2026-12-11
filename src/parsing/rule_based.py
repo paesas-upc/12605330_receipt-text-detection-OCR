@@ -120,7 +120,12 @@ _TRAILING_ONE_NUM_RE = re.compile(
 )
 
 _UNIT_EXTRACT_RE = re.compile(r"^(\d+(?:[.,]\d+)?)\s*([a-zA-Z가-힣]+)?$")
-_LEADING_INDEX_RE = re.compile(r"^\s*(?:\d{1,2}[.)]\s+|[*•\-]\s+)")
+_LEADING_INDEX_RE = re.compile(r"^\s*(?:\d{1,3}(?:[*.)]\s*|\s+)|[*•\-]\s+)")
+_COMMA_BARCODE_RE = re.compile(r"^(?:\[\d+\]|\d{7,})$")
+_COMMA_NUM_SEG_RE = re.compile(
+    r"^(?:(?:₩|€|\$|£|EUR|KRW|USD)\s*)?-?\d{1,3}(?:,\d{3})*(?:\.\d+)?(?:\s*(?:원|₩|€|\$|£|EUR|KRW|USD))?(?:\s*[#*])?$",
+    re.IGNORECASE,
+)
 
 
 def _extract_rightmost_amount(line: str) -> float | None:
@@ -243,6 +248,7 @@ class RuleBasedReceiptParser(ReceiptParser):
                     and not _TABLE_HEADER_RE.search(line)
                     and _extract_date(line) is None
                     and _looks_like_valid_item_name(line)
+                    and self._parse_item_line(line) is None
                 ):
                     merchant_name = line.strip()
                     merchant_line_idx = idx
@@ -297,8 +303,58 @@ class RuleBasedReceiptParser(ReceiptParser):
             parser_name=self.name,
         )
 
+    def _parse_comma_separated_item(self, line: str) -> ReceiptItem | None:
+        """Parse KORIE comma-separated item rows like ``01 냉동완두콩, 2,490, 1, 2,490``."""
+        if ", " not in line:
+            return None
+        segments = [seg.strip() for seg in line.split(", ") if seg.strip()]
+        if len(segments) < 3:
+            return None
+
+        name: str | None = None
+        nums: list[float] = []
+        for seg in segments:
+            cleaned = seg.rstrip("#* ").strip()
+            if not cleaned or _COMMA_BARCODE_RE.match(cleaned):
+                continue
+            if _COMMA_NUM_SEG_RE.match(cleaned):
+                val = parse_number(cleaned)
+                if val is not None:
+                    nums.append(val)
+                continue
+            candidate_name = _clean_item_name(cleaned)
+            if name is None and _looks_like_valid_item_name(candidate_name):
+                name = candidate_name
+
+        if name is None or not nums:
+            return None
+
+        if len(nums) >= 3:
+            n1, n2, n3 = nums[0], nums[1], nums[2]
+            if _is_close(n1 * n2, n3):
+                if n2 <= 99 and n1 >= n2:
+                    return ReceiptItem(name=name, quantity=n2, unit_price=n1, total_price=n3)
+                return ReceiptItem(name=name, quantity=n1, unit_price=n2, total_price=n3)
+            if n2 <= 99 and n1 > 0:
+                return ReceiptItem(name=name, quantity=n2, unit_price=n1, total_price=n3)
+        if len(nums) == 2:
+            n1, n2 = nums[0], nums[1]
+            if 1 <= n1 <= 99 and n2 >= n1:
+                return ReceiptItem(
+                    name=name,
+                    quantity=n1,
+                    unit_price=round(n2 / n1, 2),
+                    total_price=n2,
+                )
+            return ReceiptItem(name=name, quantity=1.0, unit_price=n1, total_price=n2)
+        return ReceiptItem(name=name, quantity=1.0, total_price=nums[0])
+
     def _parse_item_line(self, line: str) -> ReceiptItem | None:
         """Attempt to parse a single receipt line into a ``ReceiptItem``."""
+        comma_item = self._parse_comma_separated_item(line)
+        if comma_item is not None:
+            return comma_item
+
         # 1. Leading quantity: "2 x Espresso 4.50" or "3x Croissant 0,85 2,55 €"
         m_lead = _LEADING_QTY_RE.match(line) or _LEADING_COMPACT_QTY_RE.match(line)
         if m_lead:
