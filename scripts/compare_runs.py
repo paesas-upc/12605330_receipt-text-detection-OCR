@@ -13,17 +13,17 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+try:
+    import yaml  # type: ignore[import-untyped]
+except ImportError:  # pragma: no cover - PyYAML is in requirements.txt
+    yaml = None  # type: ignore[assignment]
+
 # Allow running directly as `python3 scripts/compare_runs.py` without PYTHONPATH=.
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from src.evaluation.metrics import edit_distance, normalize_eval_text  # noqa: E402
-
-try:
-    import yaml  # type: ignore[import-untyped]
-except ImportError:  # pragma: no cover - PyYAML is in requirements.txt
-    yaml = None  # type: ignore[assignment]
 
 
 KORIE_PUBLISHED_BASELINES: list[dict[str, Any]] = [
