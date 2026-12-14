@@ -56,6 +56,18 @@
 
 - **End-to-end full-photo verification (`IMG00632.png`):** Verified full pipeline from raw receipt photo → EasyOCR text detection (`61` boxes) → Proposed CNN-Transformer recognizer → Qwen2.5-3B-Instruct structured JSON output.
 
+### Optional Personal European Receipts (Transfer Learning: Korean → German/English)
+
+To test cross-script adaptation on real European receipts, we collected **21 Austrian/German/English retail receipts** (`1,537` approved line crops after `EasyOCR(["de", "en"])` pre-labeling and manual review via `scripts/review_labels.py`) and split them strictly at the receipt level (`13` train / `3` val / `5` test, `0` receipt overlap). Expanding the KORIE Transformer vocabulary (`284 → 307` tokens, preserving all shared digit/symbol classifier weights) reduced test OOV rate from `2.91% → 0.04%`:
+
+| Subset (`n=343` test crops, 5 unseen receipts) | Zero-Shot (KORIE) CER ↓ | Fine-Tuned (`best.pt`) CER ↓ | Exact Match (ZS → FT) ↑ |
+|---|---:|---:|---:|
+| **Overall** (`343`) | 54.51% | **13.05%** (`-41.46 pp`) | 17.49% → **57.73%** |
+| **`digits_only`** (`101`) | 19.85% | **9.38%** (`-10.46 pp`) | 53.47% → **75.25%** |
+| **`latin_or_mixed`** (`242`) | 65.60% | **14.22%** (`-51.38 pp`) | 2.48% → **50.41%** |
+
+*(WER also dropped from `91.45% → 42.49%`, adapting cleanly to German/Austrian receipt lines such as `"VOLLER LEBEN"`, `"1150 WIEN"`, `"ATU 15255907"`, and `"Zeit: 09:06"` from just 13 training receipts.)*
+
 ---
 
 ## End-to-End Architecture
@@ -161,6 +173,7 @@ All GPU training, evaluation, and IE/E2E experiments are reproducible in Google 
 - **Training:** [`notebooks/train_colab.ipynb`](notebooks/train_colab.ipynb)
 - **Evaluation & Error Analysis:** [`notebooks/eval_colab.ipynb`](notebooks/eval_colab.ipynb)
 - **Structured IE & End-to-End Receipt Inference:** [`notebooks/ie_and_e2e_colab.ipynb`](notebooks/ie_and_e2e_colab.ipynb)
+- **Personal Receipts Auto-Labeling & Fine-Tuning:** [`notebooks/personal_finetune_colab.ipynb`](notebooks/personal_finetune_colab.ipynb)
 
 ---
 
