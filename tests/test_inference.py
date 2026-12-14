@@ -25,6 +25,7 @@ from src.inference import (
     RecognizedLine,
     TextDetector,
     create_text_detector,
+    merge_recognized_lines_by_row,
     sort_boxes_reading_order,
 )
 from src.models import TORCHVISION_AVAILABLE, build_model_from_config
@@ -299,6 +300,33 @@ class TestReceiptOCRPredictor(unittest.TestCase):
             line_no_box.to_dict(),
             {"text": "4,500", "box": None, "confidence": 1.0},
         )
+
+    def test_merge_recognized_lines_by_row(self) -> None:
+        # Empty input returns empty list.
+        self.assertEqual(merge_recognized_lines_by_row([]), [])
+
+        # Same horizontal row boxes supplied out of left-to-right order get merged left-to-right.
+        row1_right = RecognizedLine(text="2.98", box=DetectedBox(250, 100, 320, 120))
+        row1_left = RecognizedLine(text="Mari", box=DetectedBox(20, 102, 110, 122))
+        row1_mid = RecognizedLine(text="2 x 1.49", box=DetectedBox(120, 101, 210, 121))
+        row2_left = RecognizedLine(text="Summe", box=DetectedBox(20, 150, 110, 170))
+        row2_right = RecognizedLine(text="11.13", box=DetectedBox(250, 151, 320, 171))
+
+        merged = merge_recognized_lines_by_row(
+            [row1_right, row2_right, row1_left, row2_left, row1_mid]
+        )
+        self.assertEqual(merged, ["Mari 2 x 1.49 2.98", "Summe 11.13"])
+
+        # Unboxed lines preserve their text in order without crashing.
+        mixed = merge_recognized_lines_by_row(
+            [
+                RecognizedLine(text="HEADER", box=None),
+                row1_right,
+                row1_left,
+                RecognizedLine(text="FOOTER", box=None),
+            ]
+        )
+        self.assertEqual(mixed, ["HEADER", "Mari 2.98", "FOOTER"])
 
     def test_torch_available_flag_exposed(self) -> None:
         self.assertIsInstance(TORCH_AVAILABLE, bool)

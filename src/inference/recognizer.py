@@ -428,9 +428,80 @@ class ReceiptOCRPredictor:
         ]
 
 
+def _boxes_share_row(box_a: DetectedBox, box_b: DetectedBox, y_overlap_ratio: float) -> bool:
+    """Return True if two boxes lie on the same horizontal receipt row."""
+    min_h = min(box_a.height, box_b.height)
+    if min_h <= 0:
+        return False
+    overlap = min(box_a.y2, box_b.y2) - max(box_a.y1, box_b.y1)
+    if overlap >= y_overlap_ratio * min_h:
+        return True
+    return abs(box_a.center_y - box_b.center_y) <= 0.5 * min_h
+
+
+def merge_recognized_lines_by_row(
+    recognized_lines: Sequence[RecognizedLine],
+    y_overlap_ratio: float = 0.45,
+) -> list[str]:
+    """Group horizontally aligned boxes into single receipt rows ordered left-to-right."""
+    if not recognized_lines:
+        return []
+
+    # Separate boxed lines vs. unboxed lines while preserving sequence order.
+    boxed = [line for line in recognized_lines if line.box is not None and line.text.strip()]
+    if not boxed:
+        return [line.text.strip() for line in recognized_lines if line.text.strip()]
+
+    # If mixed (both boxed and unboxed), preserve exact order by flushing boxed rows around unboxed lines.
+    has_unboxed = any(line.box is None and line.text.strip() for line in recognized_lines)
+    if has_unboxed:
+        merged_mixed: list[str] = []
+        pending_boxed: list[RecognizedLine] = []
+        for line in recognized_lines:
+            if not line.text.strip():
+                continue
+            if line.box is None:
+                if pending_boxed:
+                    merged_mixed.extend(merge_recognized_lines_by_row(pending_boxed, y_overlap_ratio))
+                    pending_boxed.clear()
+                merged_mixed.append(line.text.strip())
+            else:
+                pending_boxed.append(line)
+        if pending_boxed:
+            merged_mixed.extend(merge_recognized_lines_by_row(pending_boxed, y_overlap_ratio))
+        return merged_mixed
+
+    ordered = sorted(boxed, key=lambda ln: (ln.box.center_y, ln.box.x1))  # type: ignore[union-attr]
+    row_groups: list[list[RecognizedLine]] = []
+
+    for line in ordered:
+        assert line.box is not None
+        placed = False
+        for group in reversed(row_groups):
+            # Compare against the representative vertical span of the row group.
+            rep_y1 = sum(item.box.y1 for item in group if item.box is not None) / len(group)
+            rep_y2 = sum(item.box.y2 for item in group if item.box is not None) / len(group)
+            rep_box = DetectedBox(0, int(round(rep_y1)), 1, int(round(rep_y2)))
+            if _boxes_share_row(rep_box, line.box, y_overlap_ratio):
+                group.append(line)
+                placed = True
+                break
+        if not placed:
+            row_groups.append([line])
+
+    merged_rows: list[str] = []
+    for group in row_groups:
+        group.sort(key=lambda ln: ln.box.x1 if ln.box is not None else 0)
+        joined = " ".join(ln.text.strip() for ln in group if ln.text.strip())
+        if joined:
+            merged_rows.append(joined)
+    return merged_rows
+
+
 __all__ = [
     "ReceiptOCRPredictor",
     "RecognizedLine",
     "SUPPORTED_DECODE_STRATEGIES",
     "TORCH_AVAILABLE",
+    "merge_recognized_lines_by_row",
 ]

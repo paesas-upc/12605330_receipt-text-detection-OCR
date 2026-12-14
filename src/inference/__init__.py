@@ -14,6 +14,7 @@ from src.inference.recognizer import (
     RecognizedLine,
     SUPPORTED_DECODE_STRATEGIES,
     TORCH_AVAILABLE,
+    merge_recognized_lines_by_row,
 )
 
 __all__ = [
@@ -27,5 +28,6 @@ __all__ = [
     "TORCH_AVAILABLE",
     "TextDetector",
     "create_text_detector",
+    "merge_recognized_lines_by_row",
     "sort_boxes_reading_order",
 ]

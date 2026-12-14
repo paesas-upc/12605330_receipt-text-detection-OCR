@@ -45,9 +45,12 @@ _NON_ITEM_LINE_RE = re.compile(
     r"(?:거스름돈|받은\s*금액|거스름|현금|카드\s*결제|신용\s*카드|체크\s*카드|"
     r"승인\s*번호|카드\s*번호|할부|포인트|적립|할인|에누리|봉사료|배달비|면세|과세|"
     r"사업자|전화|TEL|FAX|POS|대표자|주소|거래일시|영수증|감사합니다|"
+    r"STRASSE|GASSE|PLATZ|"
     r"\b(?:CASH|CHANGE|CHANGE\s*DUE|CARD|VISA|MASTERCARD|AMEX|DEBIT|CREDIT|"
     r"TARJETA|EFECTIVO|CAMBIO|ENTREGADO|AUTH|APPROVAL|REF|TERMINAL|THANK\s*YOU|"
-    r"GRACIAS|CIF|NIF|IBAN|WWW\.|HTTP)\b)",
+    r"GRACIAS|CIF|NIF|IBAN|WWW\.|HTTP|"
+    r"WIEN|AS-ZEIT|BELEG|TRACE-NR|VU-NR|BON-NR|RE-NR|KASSA|UHRZEIT|"
+    r"KUNDENBELEG|BEZAHLUNG|GEGEBEN|BETRAG)\b|POS:)",
     re.IGNORECASE,
 )
 

@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 # Allow running directly as `python3 scripts/predict_receipt.py` without PYTHONPATH=.
 _REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -26,6 +26,7 @@ from src.inference import (  # noqa: E402
     TORCH_AVAILABLE,
     TextDetector,
     create_text_detector,
+    merge_recognized_lines_by_row,
 )
 from src.parsing import (  # noqa: E402
     DEFAULT_QWEN_MODEL_ID,
@@ -183,7 +184,7 @@ def run_predict_receipt(
     )
 
     with Image.open(image_path) as img:
-        rgb_image = img.convert("RGB")
+        rgb_image = ImageOps.exif_transpose(img).convert("RGB")
 
     recognized_lines: list[RecognizedLine] = active_predictor.predict_receipt(
         rgb_image,
@@ -191,8 +192,8 @@ def run_predict_receipt(
         decode_strategy=decode_strategy,
         beam_width=beam_width,
     )
-    ocr_texts = [line.text for line in recognized_lines if line.text.strip()]
-    parsed = active_parser.parse(ocr_texts)
+    merged_rows = merge_recognized_lines_by_row(recognized_lines)
+    parsed = active_parser.parse(merged_rows)
 
     return {
         "image_path": str(image_path),
@@ -203,6 +204,7 @@ def run_predict_receipt(
         "decode_strategy": decode_strategy,
         "beam_width": beam_width,
         "num_boxes": len(recognized_lines),
+        "merged_rows": merged_rows,
         "lines": [line.to_dict() for line in recognized_lines],
         "parsed_receipt": parsed.to_dict(),
     }

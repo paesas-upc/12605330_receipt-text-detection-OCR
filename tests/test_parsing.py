@@ -200,6 +200,39 @@ class TestRuleBasedReceiptParser(unittest.TestCase):
         self.assertEqual(empty.items, [])
         self.assertEqual(empty.raw_lines, [])
 
+    def test_german_austrian_address_and_terminal_metadata_ignored(self) -> None:
+        lines = [
+            "BILLA",
+            "Billa AG",
+            "1150 WIEN",
+            "MARIAHILFERSTRASSE 144",
+            "Datum: 14.11.2026",
+            "Zeit: 09:06",
+            "Mari lenspitz 2.98",
+            "Summe EUR 11.13",
+            "AS-Zeit 14.11",
+            "Beleg-Nr. 9822",
+            "Trace-Nr. 346682",
+            "VU-Nr. 43501194",
+            "Terminal-ID 0000",
+            "Bon-Nr: 5693",
+            "Re-Nr: 114-01-3683",
+            "Kassa: 108250225",
+            "Pos:10",
+            "Uhrzeit: 09:06:25",
+            "Kundenbeleg",
+            "Bezahlung Contactless",
+            "Gegeben MC 11.13",
+            "Betrag EUR 11.13",
+        ]
+        parsed = self.parser.parse(lines)
+        self.assertEqual(parsed.merchant_name, "BILLA")
+        self.assertEqual(parsed.transaction_date, "2026-11-14")
+        self.assertEqual(parsed.transaction_time, "09:06")
+        self.assertAlmostEqual(parsed.total or 0.0, 11.13, places=2)
+        item_names = [it.name for it in parsed.items]
+        self.assertEqual(item_names, ["Mari lenspitz"])
+
 
 class TestQwenReceiptParser(unittest.TestCase):
     """Tests for QwenReceiptParser prompt, JSON extraction, mock generation, and fallback."""
