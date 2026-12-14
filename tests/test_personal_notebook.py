@@ -8,10 +8,11 @@ import re
 import unittest
 from pathlib import Path
 
-from scripts import auto_label_receipts, finetune_personal, review_labels
+from scripts import auto_label_receipts, finetune_personal, predict_receipt, review_labels
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 NOTEBOOK_PATH = REPO_ROOT / "notebooks" / "personal_finetune_colab.ipynb"
+FULL_PIPELINE_NOTEBOOK_PATH = REPO_ROOT / "notebooks" / "full_pipeline_analysis_colab.ipynb"
 
 
 class TestPersonalFinetuneNotebook(unittest.TestCase):
@@ -126,6 +127,10 @@ class TestPersonalFinetuneNotebook(unittest.TestCase):
                 msg=f"{NOTEBOOK_PATH.name} missing expected content: {expected_snippet}",
             )
 
+        # Phase 3 belongs in full_pipeline_analysis_colab.ipynb, not personal_finetune_colab.ipynb.
+        self.assertNotIn("Phase 3", combined)
+        self.assertNotIn("scripts/predict_receipt.py", combined)
+
         # Verify CLI flags used in the notebook parse cleanly against each script's argparse parser.
         auto_args = auto_label_receipts.build_parser().parse_args(
             [
@@ -194,6 +199,83 @@ class TestPersonalFinetuneNotebook(unittest.TestCase):
         self.assertEqual(ft_args.val_receipts, 3)
         self.assertEqual(ft_args.test_receipts, 6)
         self.assertEqual(ft_args.config, Path("configs/personal_finetune.yaml"))
+
+
+class TestFullPipelineAnalysisNotebook(unittest.TestCase):
+    """Validate notebooks/full_pipeline_analysis_colab.ipynb structure, AST, and script flags."""
+
+    def test_valid_nbformat4_ast_references_and_cli_flags(self) -> None:
+        self.assertTrue(
+            FULL_PIPELINE_NOTEBOOK_PATH.is_file(),
+            msg=f"Notebook missing: {FULL_PIPELINE_NOTEBOOK_PATH}",
+        )
+        nb = json.loads(FULL_PIPELINE_NOTEBOOK_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(nb.get("nbformat"), 4)
+        cells = nb.get("cells", [])
+        self.assertGreater(len(cells), 0)
+
+        code_count = 0
+        combined_parts: list[str] = []
+        for idx, cell in enumerate(cells):
+            source = TestPersonalFinetuneNotebook._cell_source(cell)
+            self.assertTrue(source.strip(), msg=f"Cell #{idx} is empty.")
+            combined_parts.append(source)
+            if cell.get("cell_type") == "code":
+                code_count += 1
+                py_code = TestPersonalFinetuneNotebook._strip_notebook_magics(source)
+                ast.parse(py_code)
+
+        self.assertGreater(code_count, 0)
+        combined = "\n".join(combined_parts)
+        for ref in (
+            "requirements.txt",
+            "scripts/predict_receipt.py",
+            "configs/base.yaml",
+            "configs/transformer.yaml",
+            "configs/personal_finetune.yaml",
+        ):
+            self.assertIn(ref, combined)
+            self.assertTrue((REPO_ROOT / ref).is_file(), msg=f"Missing {ref}")
+
+        for expected in (
+            "korie_baseline_bigru",
+            "korie_proposed_transformer",
+            "finetuned_personal_transformer",
+            "merged_rows",
+            "Experiment A",
+            "Experiment B",
+            "Experiment C",
+            "KORIE_RECEIPT",
+            "PERSONAL_TEST_RECEIPT",
+        ):
+            self.assertIn(expected, combined)
+
+        pred_args = predict_receipt.build_parser().parse_args(
+            [
+                "--image",
+                "/tmp/receipt.jpg",
+                "--checkpoint",
+                "/tmp/best.pt",
+                "--config",
+                "configs/personal_finetune.yaml",
+                "--vocab-path",
+                "/tmp/personal_vocab.json",
+                "--detector",
+                "easyocr",
+                "--parser",
+                "rule_based",
+                "--decode-strategy",
+                "greedy",
+                "--beam-width",
+                "5",
+                "--device",
+                "auto",
+                "--json-out",
+                "/tmp/out.json",
+            ]
+        )
+        self.assertEqual(pred_args.detector, "easyocr")
+        self.assertEqual(pred_args.parser, "rule_based")
 
 
 if __name__ == "__main__":

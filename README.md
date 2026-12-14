@@ -174,6 +174,7 @@ All GPU training, evaluation, and IE/E2E experiments are reproducible in Google 
 - **Evaluation & Error Analysis:** [`notebooks/eval_colab.ipynb`](notebooks/eval_colab.ipynb)
 - **Structured IE & End-to-End Receipt Inference:** [`notebooks/ie_and_e2e_colab.ipynb`](notebooks/ie_and_e2e_colab.ipynb)
 - **Personal Receipts Auto-Labeling & Fine-Tuning:** [`notebooks/personal_finetune_colab.ipynb`](notebooks/personal_finetune_colab.ipynb)
+- **Full-Pipeline E2E Comparison (KORIE Baselines vs. Fine-Tuned):** [`notebooks/full_pipeline_analysis_colab.ipynb`](notebooks/full_pipeline_analysis_colab.ipynb)
 
 ---
 
