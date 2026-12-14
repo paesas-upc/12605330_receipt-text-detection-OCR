@@ -18,6 +18,11 @@ from src.models.crnn import (
     count_parameters,
     validate_model_config,
 )
+from src.models.transfer import (
+    adapt_ocr_model_for_expanded_vocab,
+    build_exact_receipt_splits,
+    expand_vocab_and_build_mapping,
+)
 from src.models.transformer import (
     SinusoidalPositionalEncoding,
     TransformerSequenceHead,
@@ -37,10 +42,13 @@ __all__ = [
     "TORCHVISION_AVAILABLE",
     "TORCH_AVAILABLE",
     "TransformerSequenceHead",
+    "adapt_ocr_model_for_expanded_vocab",
+    "build_exact_receipt_splits",
     "build_model_from_config",
     "compute_backbone_output_width",
     "compute_backbone_output_widths",
     "count_parameters",
+    "expand_vocab_and_build_mapping",
     "make_padding_mask_from_lengths",
     "validate_model_config",
     "validate_transformer_config",

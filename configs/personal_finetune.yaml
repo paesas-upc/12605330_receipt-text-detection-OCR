@@ -1,0 +1,69 @@
+# Fine-tuning configuration for personal German/English receipts (transfer learning from KORIE Transformer)
+# Matches configs/transformer.yaml model architecture (ResNet-18 + 2-layer Transformer + CTC).
+
+project:
+  name: fairshare-ocr-personal-finetune
+  seed: 42
+  deterministic: true
+
+paths:
+  data_dir: /content/drive/MyDrive/fairshare/data/personal_crops
+  output_dir: /content/drive/MyDrive/fairshare/outputs/personal_finetune
+  checkpoint_dir: /content/drive/MyDrive/fairshare/outputs/personal_finetune/checkpoints
+  log_dir: /content/drive/MyDrive/fairshare/outputs/personal_finetune/logs
+
+data:
+  dataset: personal_receipts
+  split_mode: receipt_disjoint
+  split_manifest: null
+  train_split: train
+  val_split: val
+  test_split: test
+  image_height: 48
+  max_image_width: 800
+  channels: 3
+  keep_aspect_ratio: true
+  pad_value: 255
+  augment: true
+  split_multiline: false
+  unicode_normalization: NFC
+  batch_size: 16
+  num_workers: 2
+  pin_memory: true
+
+model:
+  backbone: resnet18
+  pretrained: true
+  sequence_head: transformer
+  hidden_dim: 256
+  num_layers: 2
+  dropout: 0.2
+  bidirectional: true
+  transformer:
+    d_model: 256
+    nhead: 4
+    num_layers: 2
+    dim_feedforward: 512
+    dropout: 0.1
+    use_bigru_after: false
+  ctc_blank_id: 0
+
+training:
+  epochs: 30
+  optimizer: adamw
+  learning_rate: 2.0e-4
+  backbone_lr_scale: 0.1
+  weight_decay: 1.0e-2
+  scheduler: cosine
+  warmup_epochs: 3
+  grad_clip_norm: 5.0
+  amp: true
+  early_stopping_patience: 10
+  save_every_n_epochs: 5
+
+evaluation:
+  metrics:
+    - cer
+    - wer
+  decode_strategy: greedy
+  unicode_normalization: NFC
