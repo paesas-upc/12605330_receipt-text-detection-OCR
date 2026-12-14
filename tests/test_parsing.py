@@ -233,6 +233,31 @@ class TestRuleBasedReceiptParser(unittest.TestCase):
         item_names = [it.name for it in parsed.items]
         self.assertEqual(item_names, ["Mari lenspitz"])
 
+    def test_austrian_vat_suffix_two_prices_and_post_total_cutoff(self) -> None:
+        lines = [
+            "BTtzlnger embH",
+            "Worstetetend Abertne",
+            "Sholberggasse 24",
+            "1050 Wien",
+            "13.11.2026 1950.40 erkauf Albertna",
+            "Stk AtlKelname E,rels G-Prels",
+            "HD Kasekralner 7,30 21,90B",
+            "Summe ine 21,90",
+            "Mwst Netto Steuer Brutto",
+            "B10,00 9 19,91 99 21,90",
+            "Karte 21,90",
+            "Tofa-EFTEUR 21.90",
+        ]
+        parsed = self.parser.parse(lines)
+        self.assertEqual(parsed.merchant_name, "BTtzlnger embH")
+        self.assertEqual(parsed.transaction_date, "2026-11-13")
+        self.assertAlmostEqual(parsed.total or 0.0, 21.90, places=2)
+        self.assertEqual(len(parsed.items), 1)
+        self.assertEqual(parsed.items[0].name, "HD Kasekralner")
+        self.assertEqual(parsed.items[0].quantity, 3.0)
+        self.assertAlmostEqual(parsed.items[0].unit_price or 0.0, 7.30, places=2)
+        self.assertAlmostEqual(parsed.items[0].total_price or 0.0, 21.90, places=2)
+
 
 class TestQwenReceiptParser(unittest.TestCase):
     """Tests for QwenReceiptParser prompt, JSON extraction, mock generation, and fallback."""

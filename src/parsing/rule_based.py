@@ -227,6 +227,7 @@ class RuleBasedReceiptParser(ReceiptParser):
         items: list[ReceiptItem] = []
 
         merchant_line_idx: int | None = None
+        total_line_idx: int | None = None
         summary_line_indices: set[int] = set()
 
         # Pass 1: Extract date, time, merchant header, and summary amounts.
@@ -276,11 +277,15 @@ class RuleBasedReceiptParser(ReceiptParser):
                 amount = _extract_rightmost_amount(line)
                 if amount is not None:
                     total = amount
+                    if total_line_idx is None:
+                        total_line_idx = idx
                     summary_line_indices.add(idx)
                 continue
 
         # Pass 2: Extract line items from remaining lines.
         for idx, line in enumerate(normalized_lines):
+            if total_line_idx is not None and idx > total_line_idx:
+                break
             if idx == merchant_line_idx or idx in summary_line_indices:
                 continue
             if _SEPARATOR_RE.match(line) or _PURE_NUMBER_OR_CODE_RE.match(line):
@@ -357,6 +362,9 @@ class RuleBasedReceiptParser(ReceiptParser):
         comma_item = self._parse_comma_separated_item(line)
         if comma_item is not None:
             return comma_item
+
+        # Strip optional trailing European VAT class suffix attached to a price (e.g., "21,90B").
+        line = re.sub(r"(\d[.,]\d{2})\s*[A-D]\s*$", r"\1", line)
 
         # 1. Leading quantity: "2 x Espresso 4.50" or "3x Croissant 0,85 2,55 €"
         m_lead = _LEADING_QTY_RE.match(line) or _LEADING_COMPACT_QTY_RE.match(line)
@@ -471,26 +479,30 @@ class RuleBasedReceiptParser(ReceiptParser):
                     total_price=total_p,
                 )
 
-        # 6. Trailing "<name> <qty> <total_price>" when first number is a small integer qty
+        # 6. Trailing "<name> <qty> <total_price>" or "<name> <unit_price> <total_price>"
         m_two = _TRAILING_TWO_NUMS_RE.match(line)
         if m_two:
             name = _clean_item_name(m_two.group(1))
             n1_str = m_two.group(2).strip()
             n1 = parse_number(n1_str)
             n2 = parse_number(m_two.group(3))
-            if (
-                _looks_like_valid_item_name(name)
-                and n1 is not None
-                and n2 is not None
-                and re.fullmatch(r"\d{1,2}", n1_str)
-                and 1 <= n1 <= 50
-            ):
-                return ReceiptItem(
-                    name=name,
-                    quantity=n1,
-                    unit_price=round(n2 / n1, 2),
-                    total_price=n2,
-                )
+            if _looks_like_valid_item_name(name) and n1 is not None and n2 is not None:
+                if re.fullmatch(r"\d{1,2}", n1_str) and 1 <= n1 <= 50:
+                    return ReceiptItem(
+                        name=name,
+                        quantity=n1,
+                        unit_price=round(n2 / n1, 2),
+                        total_price=n2,
+                    )
+                if n1 > 0 and n2 >= n1:
+                    inferred_qty = int(round(n2 / n1))
+                    if 1 <= inferred_qty <= 50 and _is_close(inferred_qty * n1, n2):
+                        return ReceiptItem(
+                            name=name,
+                            quantity=float(inferred_qty),
+                            unit_price=n1,
+                            total_price=n2,
+                        )
 
         # 7. Simple 2-column line: "<name> <price>"
         m_one = _TRAILING_ONE_NUM_RE.match(line)
