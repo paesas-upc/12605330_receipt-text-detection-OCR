@@ -70,9 +70,7 @@ def validate_transformer_config(
         raise ValueError(f"nhead must be >= 1, got {nhead}.")
 
     if d_model % nhead != 0:
-        raise ValueError(
-            f"d_model ({d_model}) must be divisible by nhead ({nhead})."
-        )
+        raise ValueError(f"d_model ({d_model}) must be divisible by nhead ({nhead}).")
 
     num_layers = int(raw_cfg.get("num_layers", DEFAULT_TRANSFORMER_CONFIG["num_layers"]))
     if num_layers < 1:
@@ -98,9 +96,7 @@ def validate_transformer_config(
     if bigru_hidden_dim < 1:
         raise ValueError(f"bigru_hidden_dim must be >= 1, got {bigru_hidden_dim}.")
 
-    bigru_layers = int(
-        raw_cfg.get("bigru_layers", DEFAULT_TRANSFORMER_CONFIG["bigru_layers"])
-    )
+    bigru_layers = int(raw_cfg.get("bigru_layers", DEFAULT_TRANSFORMER_CONFIG["bigru_layers"]))
     if bigru_layers < 1:
         raise ValueError(f"bigru_layers must be >= 1, got {bigru_layers}.")
 
@@ -155,9 +151,7 @@ class SinusoidalPositionalEncoding(_ModuleBase):
         max_len: int = 512,
     ) -> None:
         if not TORCH_AVAILABLE:
-            raise ImportError(
-                "SinusoidalPositionalEncoding requires PyTorch to be installed."
-            )
+            raise ImportError("SinusoidalPositionalEncoding requires PyTorch to be installed.")
         if int(d_model) < 1:
             raise ValueError(f"d_model must be >= 1, got {d_model}.")
         if not (0.0 <= float(dropout) < 1.0):
@@ -225,9 +219,7 @@ class TransformerSequenceHead(_ModuleBase):
         max_len: int = 512,
     ) -> None:
         if not TORCH_AVAILABLE:
-            raise ImportError(
-                "TransformerSequenceHead requires PyTorch to be installed."
-            )
+            raise ImportError("TransformerSequenceHead requires PyTorch to be installed.")
         if int(input_dim) < 1:
             raise ValueError(f"input_dim must be >= 1, got {input_dim}.")
 

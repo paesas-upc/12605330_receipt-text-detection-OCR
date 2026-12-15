@@ -45,13 +45,31 @@ class TestProjectScaffold(unittest.TestCase):
         dev_deps = "\n".join(project.get("optional-dependencies", {}).get("dev", [])).lower()
         all_deps = f"{deps}\n{dev_deps}"
 
-        for pkg in ["torch", "torchvision", "pyyaml", "pillow", "jiwer", "editdistance", "streamlit", "pytest"]:
+        for pkg in [
+            "torch",
+            "torchvision",
+            "pyyaml",
+            "pillow",
+            "jiwer",
+            "editdistance",
+            "streamlit",
+            "pytest",
+        ]:
             with self.subTest(package=pkg):
                 self.assertIn(pkg, all_deps)
 
     def test_requirements_txt_contains_core_packages(self) -> None:
         req_text = (REPO_ROOT / "requirements.txt").read_text(encoding="utf-8").lower()
-        for pkg in ["torch", "torchvision", "pyyaml", "pillow", "jiwer", "editdistance", "streamlit", "pytest"]:
+        for pkg in [
+            "torch",
+            "torchvision",
+            "pyyaml",
+            "pillow",
+            "jiwer",
+            "editdistance",
+            "streamlit",
+            "pytest",
+        ]:
             with self.subTest(package=pkg):
                 self.assertIn(pkg, req_text)
 

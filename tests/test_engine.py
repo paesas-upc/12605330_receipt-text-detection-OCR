@@ -103,9 +103,15 @@ class TestExperimentLogger(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             log_dir = Path(tmpdir) / "logs"
             with ExperimentLogger(log_dir, config=cfg, enable_tensorboard=False) as logger:
-                logger.log_epoch(1, {"train_loss": 2.45, "val_cer": 0.42, "val_wer": 0.65, "lr": 1e-4})
-                logger.log_epoch(2, {"train_loss": 1.30, "val_cer": 0.18, "val_wer": 0.35, "lr": 3e-4})
-                logger.log_epoch(3, {"train_loss": 0.95, "val_cer": 0.21, "val_wer": 0.40, "lr": 2e-4})
+                logger.log_epoch(
+                    1, {"train_loss": 2.45, "val_cer": 0.42, "val_wer": 0.65, "lr": 1e-4}
+                )
+                logger.log_epoch(
+                    2, {"train_loss": 1.30, "val_cer": 0.18, "val_wer": 0.35, "lr": 3e-4}
+                )
+                logger.log_epoch(
+                    3, {"train_loss": 0.95, "val_cer": 0.21, "val_wer": 0.40, "lr": 2e-4}
+                )
 
                 summary_path = logger.save_run_summary(
                     model_params={"total": 12_345_678, "trainable": 12_345_678, "frozen": 0},
@@ -231,7 +237,9 @@ class TestLRScheduleHelper(unittest.TestCase):
         f1 = compute_warmup_cosine_lr_factor(1, total_epochs=10, warmup_epochs=3, min_lr_ratio=0.01)
         f2 = compute_warmup_cosine_lr_factor(2, total_epochs=10, warmup_epochs=3, min_lr_ratio=0.01)
         f3 = compute_warmup_cosine_lr_factor(3, total_epochs=10, warmup_epochs=3, min_lr_ratio=0.01)
-        f_end = compute_warmup_cosine_lr_factor(9, total_epochs=10, warmup_epochs=3, min_lr_ratio=0.01)
+        f_end = compute_warmup_cosine_lr_factor(
+            9, total_epochs=10, warmup_epochs=3, min_lr_ratio=0.01
+        )
 
         self.assertAlmostEqual(f0, 1.0 / 3.0)
         self.assertAlmostEqual(f1, 2.0 / 3.0)

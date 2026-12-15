@@ -160,9 +160,7 @@ def _summarize_split_mode(
             f"| crops={disjoint['crop_counts'][split_name]:>5}"
         )
 
-    overlap_summary = ", ".join(
-        f"{pair}={len(ids)}" for pair, ids in disjoint["overlaps"].items()
-    )
+    overlap_summary = ", ".join(f"{pair}={len(ids)}" for pair, ids in disjoint["overlaps"].items())
     lines.extend(
         [
             f"  Disjointness        : {disjoint['is_disjoint']} ({overlap_summary})",
@@ -242,9 +240,7 @@ def prepare_splits(
     disjoint_multiline_stats: dict[str, Any] | None = None
     if split_multiline:
         crops_root = (
-            Path(split_crops_dir)
-            if split_crops_dir is not None
-            else (out_root / "split_crops")
+            Path(split_crops_dir) if split_crops_dir is not None else (out_root / "split_crops")
         )
         official_splits, official_multiline_stats = _expand_splits_multiline(
             official_splits,

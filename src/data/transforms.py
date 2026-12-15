@@ -23,12 +23,8 @@ IMAGENET_STD: tuple[float, float, float] = (0.229, 0.224, 0.225)
 GRAYSCALE_MEAN: tuple[float] = (0.5,)
 GRAYSCALE_STD: tuple[float] = (0.5,)
 
-_RESAMPLE_BICUBIC = (
-    Image.Resampling.BICUBIC if hasattr(Image, "Resampling") else Image.BICUBIC
-)
-_TRANSFORM_AFFINE = (
-    Image.Transform.AFFINE if hasattr(Image, "Transform") else Image.AFFINE
-)
+_RESAMPLE_BICUBIC = Image.Resampling.BICUBIC if hasattr(Image, "Resampling") else Image.BICUBIC
+_TRANSFORM_AFFINE = Image.Transform.AFFINE if hasattr(Image, "Transform") else Image.AFFINE
 _TRANSFORM_PERSPECTIVE = (
     Image.Transform.PERSPECTIVE if hasattr(Image, "Transform") else Image.PERSPECTIVE
 )
@@ -58,9 +54,7 @@ def compute_resized_width(
     keep_aspect_ratio: bool = True,
 ) -> int:
     if orig_width <= 0 or orig_height <= 0:
-        raise ValueError(
-            f"Image dimensions must be positive, got ({orig_width}, {orig_height})."
-        )
+        raise ValueError(f"Image dimensions must be positive, got ({orig_width}, {orig_height}).")
     if image_height <= 0 or max_image_width <= 0:
         raise ValueError(
             f"Target dimensions must be positive, got height={image_height}, "
@@ -208,10 +202,7 @@ def _apply_perspective(
     dx_max = float(min(w, h)) * strength
     dy_max = float(h) * strength
     dst = [(0.0, 0.0), (float(w), 0.0), (float(w), float(h)), (0.0, float(h))]
-    src = [
-        (x + gen.uniform(-dx_max, dx_max), y + gen.uniform(-dy_max, dy_max))
-        for x, y in dst
-    ]
+    src = [(x + gen.uniform(-dx_max, dx_max), y + gen.uniform(-dy_max, dy_max)) for x, y in dst]
     try:
         coeffs = _solve_perspective_coeffs(dst, src)
     except np.linalg.LinAlgError:  # pragma: no cover - degenerate corner sample
@@ -335,11 +326,7 @@ def apply_receipt_augmentations(
     if shear_deg > 0 and shear_prob > 0 and gen.random() < shear_prob:
         out = _apply_shear(out, shear_deg, pad_value, gen)
 
-    if (
-        perspective_strength > 0
-        and perspective_prob > 0
-        and gen.random() < perspective_prob
-    ):
+    if perspective_strength > 0 and perspective_prob > 0 and gen.random() < perspective_prob:
         out = _apply_perspective(out, perspective_strength, pad_value, gen)
 
     if brightness_jitter > 0:

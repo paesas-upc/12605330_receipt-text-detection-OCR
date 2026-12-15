@@ -116,9 +116,7 @@ class OCRModel(_ModuleBase):
                 f"Supported: {SUPPORTED_SEQUENCE_HEADS}."
             )
         if not (0 <= int(ctc_blank_id) < int(vocab_size)):
-            raise ValueError(
-                f"ctc_blank_id ({ctc_blank_id}) must be in [0, {vocab_size})."
-            )
+            raise ValueError(f"ctc_blank_id ({ctc_blank_id}) must be in [0, {vocab_size}).")
 
         effective_bigru_dropout = 0.2 if dropout is None else float(dropout)
         validated_transformer: dict[str, Any] | None = None
@@ -147,9 +145,7 @@ class OCRModel(_ModuleBase):
             validated_transformer = validate_transformer_config(raw_t_cfg)
 
         if not TORCH_AVAILABLE or not TORCHVISION_AVAILABLE:
-            raise ImportError(
-                "OCRModel requires both PyTorch and torchvision to be installed."
-            )
+            raise ImportError("OCRModel requires both PyTorch and torchvision to be installed.")
 
         super().__init__()
         self.vocab_size = int(vocab_size)
@@ -265,8 +261,7 @@ def validate_model_config(
     sequence_head = str(model_cfg.get("sequence_head", "bigru")).strip().lower()
     if sequence_head not in SUPPORTED_SEQUENCE_HEADS:
         raise ValueError(
-            f"Unsupported sequence_head {sequence_head!r}. "
-            f"Supported: {SUPPORTED_SEQUENCE_HEADS}."
+            f"Unsupported sequence_head {sequence_head!r}. Supported: {SUPPORTED_SEQUENCE_HEADS}."
         )
 
     in_channels = int(model_cfg.get("in_channels", data_cfg.get("channels", 3)))
@@ -290,9 +285,7 @@ def validate_model_config(
 
     ctc_blank_id = int(model_cfg.get("ctc_blank_id", 0))
     if not (0 <= ctc_blank_id < vocab_size_int):
-        raise ValueError(
-            f"ctc_blank_id ({ctc_blank_id}) must be in [0, {vocab_size_int})."
-        )
+        raise ValueError(f"ctc_blank_id ({ctc_blank_id}) must be in [0, {vocab_size_int}).")
 
     params: dict[str, Any] = {
         "vocab_size": vocab_size_int,

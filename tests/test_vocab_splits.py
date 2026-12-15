@@ -199,9 +199,7 @@ class TestSplitsAndManifests(unittest.TestCase):
 
             colab_base = Path("/content/drive/MyDrive/fairshare/data/korie")
             reloaded_colab = load_split_manifest(manifest_path, base_dir=colab_base)
-            self.assertTrue(
-                reloaded_colab["train"][0].image_path.startswith(str(colab_base))
-            )
+            self.assertTrue(reloaded_colab["train"][0].image_path.startswith(str(colab_base)))
 
             manifest_no_base = tmp_path / "manifests" / "no_base.json"
             save_split_manifest(splits, manifest_no_base, base_dir=None)

@@ -69,9 +69,7 @@ def expand_vocab_and_build_mapping(
 
     min_freq_int = int(min_freq)
     norm_form = (
-        base_vocab.unicode_normalization
-        if base_vocab.unicode_normalization is not None
-        else "NFC"
+        base_vocab.unicode_normalization if base_vocab.unicode_normalization is not None else "NFC"
     )
 
     counter: Counter[str] = Counter()
@@ -102,8 +100,7 @@ def expand_vocab_and_build_mapping(
         )
 
     old_to_new_id_map: dict[int, int] = {
-        old_idx: expanded_vocab.stoi[token]
-        for old_idx, token in enumerate(base_vocab.itos)
+        old_idx: expanded_vocab.stoi[token] for old_idx, token in enumerate(base_vocab.itos)
     }
     return expanded_vocab, old_to_new_id_map
 
@@ -159,9 +156,7 @@ def adapt_ocr_model_for_expanded_vocab(
     updated_state: dict[str, Any] = {}
 
     no_grad_ctx = (
-        torch.no_grad()
-        if (TORCH_AVAILABLE and torch is not None)
-        else contextlib.nullcontext()
+        torch.no_grad() if (TORCH_AVAILABLE and torch is not None) else contextlib.nullcontext()
     )
 
     with no_grad_ctx:
@@ -325,9 +320,7 @@ def build_exact_receipt_splits(
 
     disjoint_info = check_receipt_disjointness(result)
     if not disjoint_info["is_disjoint"]:
-        raise AssertionError(
-            f"Receipt overlap detected across splits: {disjoint_info['overlaps']}"
-        )
+        raise AssertionError(f"Receipt overlap detected across splits: {disjoint_info['overlaps']}")
 
     return result
 

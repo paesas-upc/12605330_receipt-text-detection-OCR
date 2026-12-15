@@ -142,17 +142,13 @@ class TestReceiptAugmentations(unittest.TestCase):
             out = apply_receipt_augmentations(dark_img, rng=random.Random(seed), **kwargs)
             self.assertEqual(out.size, dark_img.size)
             self.assertEqual(out.mode, dark_img.mode)
-            changed_frac = float(
-                np.mean(np.any(np.asarray(out) != np.asarray(dark_img), axis=-1))
-            )
+            changed_frac = float(np.mean(np.any(np.asarray(out) != np.asarray(dark_img), axis=-1)))
             if changed_frac > 0.0:
                 changed_any = True
                 self.assertLessEqual(changed_frac, 0.10)
         self.assertTrue(changed_any)
 
-        gray_out = apply_receipt_augmentations(
-            img.convert("L"), rng=random.Random(5), **kwargs
-        )
+        gray_out = apply_receipt_augmentations(img.convert("L"), rng=random.Random(5), **kwargs)
         self.assertEqual(gray_out.size, img.size)
         self.assertEqual(gray_out.mode, "L")
 
@@ -316,7 +312,9 @@ class TestDifferentialLRParamGroups(unittest.TestCase):
             def __init__(self) -> None:
                 self.module = _Inner()
 
-        groups = build_optimizer_param_groups(_Wrapper(), lr=1e-3, weight_decay=0.01, backbone_lr_scale=0.2)
+        groups = build_optimizer_param_groups(
+            _Wrapper(), lr=1e-3, weight_decay=0.01, backbone_lr_scale=0.2
+        )
         self.assertEqual(len(groups), 2)
         self.assertAlmostEqual(groups[0]["lr"], 1e-3)
         self.assertAlmostEqual(groups[1]["lr"], 2e-4)
@@ -326,7 +324,9 @@ class TestDifferentialLRParamGroups(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_optimizer_param_groups(_Wrapper(), lr=1e-3, weight_decay=-0.1)
         with self.assertRaises(ValueError):
-            build_optimizer_param_groups(_Wrapper(), lr=1e-3, weight_decay=0.01, backbone_lr_scale=-0.1)
+            build_optimizer_param_groups(
+                _Wrapper(), lr=1e-3, weight_decay=0.01, backbone_lr_scale=-0.1
+            )
 
 
 class TestCTCInfeasibleDiagnostics(unittest.TestCase):
@@ -347,9 +347,9 @@ class TestCTCInfeasibleDiagnostics(unittest.TestCase):
         input_lengths = np.array([3, 5, 6, 2], dtype=np.int64)
         targets = [
             np.array([1, 2, 3, 4]),  # min=4 > 3 -> infeasible
-            [1, 1, 2, 2],            # min=4+2=6 > 5 -> infeasible
-            "12,000",                # len=6 + 2 repeats ('000') = 8 > 6 -> infeasible
-            [],                      # min=0 <= 2 -> feasible
+            [1, 1, 2, 2],  # min=4+2=6 > 5 -> infeasible
+            "12,000",  # len=6 + 2 repeats ('000') = 8 > 6 -> infeasible
+            [],  # min=0 <= 2 -> feasible
         ]
         self.assertEqual(count_ctc_infeasible_samples(input_lengths, targets), 3)
 

@@ -161,7 +161,9 @@ def infer_receipt_id(image_path: Path, explicit_receipt_id: str | None = None) -
 
     stem = image_path.stem
     # Match common crop suffixes like receipt_001_crop_02, receipt_001_line3, receipt_001_002
-    match = re.match(r"^(.+?)(?:_(?:crop|line|box|word|text)[_-]?\d+|[_-]\d+)$", stem, re.IGNORECASE)
+    match = re.match(
+        r"^(.+?)(?:_(?:crop|line|box|word|text)[_-]?\d+|[_-]\d+)$", stem, re.IGNORECASE
+    )
     if match:
         return match.group(1)
     # Match KORIE flat crop naming like IMG00001_MerchantAddress -> IMG00001
@@ -186,8 +188,19 @@ def _resolve_image_path(raw_path: str, base_dirs: Iterable[Path]) -> Path:
     return (bases[0] / candidate) if bases else candidate
 
 
-def _extract_record_fields(item: dict[str, Any]) -> tuple[str | None, str | None, str | None, str | None]:
-    img_keys = ("image_path", "crop_path", "image", "img_path", "img", "file_name", "filename", "path")
+def _extract_record_fields(
+    item: dict[str, Any],
+) -> tuple[str | None, str | None, str | None, str | None]:
+    img_keys = (
+        "image_path",
+        "crop_path",
+        "image",
+        "img_path",
+        "img",
+        "file_name",
+        "filename",
+        "path",
+    )
     text_keys = ("transcription", "text", "label", "gt", "word", "content", "value")
     receipt_keys = ("receipt_id", "receipt", "doc_id", "document_id", "image_id", "parent_id")
     split_keys = ("split", "subset", "partition")
@@ -305,9 +318,9 @@ def _parse_delimited_file(
     # Check if first line is a CSV/TSV header
     first_parts = next(csv.reader([lines[0]], delimiter=delimiter))
     lower_parts = [p.strip().lower() for p in first_parts]
-    has_header = any(h in lower_parts for h in ("image", "image_path", "crop_path", "path", "file_name")) and any(
-        h in lower_parts for h in ("text", "transcription", "label", "gt")
-    )
+    has_header = any(
+        h in lower_parts for h in ("image", "image_path", "crop_path", "path", "file_name")
+    ) and any(h in lower_parts for h in ("text", "transcription", "label", "gt"))
 
     if has_header:
         reader = csv.DictReader(lines, delimiter=delimiter)
@@ -407,7 +420,9 @@ def _load_split_subdirs(
             for img_file in sorted(img_dir.rglob("*")):
                 if img_file.is_file() and img_file.suffix.lower() in IMAGE_EXTENSIONS:
                     txt_file = lbl_dir / f"{img_file.stem}.txt"
-                    text = txt_file.read_text(encoding="utf-8").strip() if txt_file.is_file() else None
+                    text = (
+                        txt_file.read_text(encoding="utf-8").strip() if txt_file.is_file() else None
+                    )
                     splits[canon].append(
                         CropRecord(
                             split=canon,
@@ -472,16 +487,24 @@ def load_korie_splits(root_dir: str | Path) -> tuple[dict[str, list[CropRecord]]
             stem_lower = file_path.stem.lower()
             matched_split: str | None = None
             for alias, canon in SPLIT_ALIASES.items():
-                if stem_lower == alias or stem_lower.endswith(f"_{alias}") or stem_lower.startswith(f"{alias}_"):
+                if (
+                    stem_lower == alias
+                    or stem_lower.endswith(f"_{alias}")
+                    or stem_lower.startswith(f"{alias}_")
+                ):
                     matched_split = canon
                     break
             if matched_split is None:
                 continue
             if file_path.suffix.lower() in (".json", ".jsonl"):
-                splits[matched_split].extend(_parse_json_or_jsonl(file_path, matched_split, top_base_dirs))
+                splits[matched_split].extend(
+                    _parse_json_or_jsonl(file_path, matched_split, top_base_dirs)
+                )
                 formats_seen.append(f"top-manifest:{file_path.name}")
             elif file_path.suffix.lower() in (".txt", ".tsv", ".csv"):
-                splits[matched_split].extend(_parse_delimited_file(file_path, matched_split, top_base_dirs))
+                splits[matched_split].extend(
+                    _parse_delimited_file(file_path, matched_split, top_base_dirs)
+                )
                 formats_seen.append(f"top-delimited:{file_path.name}")
         if any(splits.values()):
             return splits, "+".join(formats_seen), warnings
@@ -669,11 +692,17 @@ def inspect_korie_dataset(
         if st.crop_count == 0:
             warnings.append(f"Split '{split_name}' has 0 crop records.")
         if st.missing_image_count > 0:
-            errors.append(f"Split '{split_name}' has {st.missing_image_count} missing/empty crop images.")
+            errors.append(
+                f"Split '{split_name}' has {st.missing_image_count} missing/empty crop images."
+            )
         if st.unreadable_image_count > 0:
-            errors.append(f"Split '{split_name}' has {st.unreadable_image_count} unreadable crop images.")
+            errors.append(
+                f"Split '{split_name}' has {st.unreadable_image_count} unreadable crop images."
+            )
         if st.empty_transcription_count > 0:
-            errors.append(f"Split '{split_name}' has {st.empty_transcription_count} empty/missing transcriptions.")
+            errors.append(
+                f"Split '{split_name}' has {st.empty_transcription_count} empty/missing transcriptions."
+            )
 
     if not disjointness.is_disjoint:
         leaks = {k: len(v) for k, v in disjointness.overlaps.items() if v}
@@ -731,7 +760,9 @@ def format_summary(report: InspectionReport, top_k_chars: int = 15) -> str:
             lines.append(f"  - Overlap {pair}: {len(shared)} receipts (e.g. {shared[:5]})")
 
     v = report.vocab
-    top_chars = ", ".join(f"{repr(ch)}:{cnt}" for ch, cnt in list(v.char_frequencies.items())[:top_k_chars])
+    top_chars = ", ".join(
+        f"{repr(ch)}:{cnt}" for ch, cnt in list(v.char_frequencies.items())[:top_k_chars]
+    )
     lines.extend(
         [
             "",

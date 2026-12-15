@@ -150,9 +150,9 @@ class TestDetectedBoxAndOrdering(unittest.TestCase):
     def test_sort_boxes_reading_order(self) -> None:
         boxes = [
             DetectedBox(x1=200, y1=102, x2=300, y2=126),  # Row 2, right
-            DetectedBox(x1=20, y1=10, x2=150, y2=34),     # Row 1, left
-            DetectedBox(x1=20, y1=100, x2=140, y2=124),   # Row 2, left
-            DetectedBox(x1=210, y1=12, x2=310, y2=36),    # Row 1, right
+            DetectedBox(x1=20, y1=10, x2=150, y2=34),  # Row 1, left
+            DetectedBox(x1=20, y1=100, x2=140, y2=124),  # Row 2, left
+            DetectedBox(x1=210, y1=12, x2=310, y2=36),  # Row 1, right
         ]
         ordered = sort_boxes_reading_order(boxes)
         self.assertEqual(

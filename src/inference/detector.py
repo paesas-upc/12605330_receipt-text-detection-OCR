@@ -9,9 +9,7 @@ from typing import Any, Sequence
 import numpy as np
 from PIL import Image, ImageFilter
 
-_RESAMPLE_BILINEAR = (
-    Image.Resampling.BILINEAR if hasattr(Image, "Resampling") else Image.BILINEAR
-)
+_RESAMPLE_BILINEAR = Image.Resampling.BILINEAR if hasattr(Image, "Resampling") else Image.BILINEAR
 
 
 @dataclass(frozen=True)
@@ -232,9 +230,7 @@ class ProjectionTextDetector(TextDetector):
             ink_strength = float(band_diff[band_mask].mean()) if bool(band_mask.any()) else 0.0
             confidence = float(min(1.0, max(0.1, ink_strength / 128.0)))
 
-            boxes.append(
-                DetectedBox(x1=x1, y1=y1, x2=x2, y2=y2, confidence=confidence)
-            )
+            boxes.append(DetectedBox(x1=x1, y1=y1, x2=x2, y2=y2, confidence=confidence))
 
         return sort_boxes_reading_order(boxes)
 
@@ -300,7 +296,9 @@ class EasyOCRTextDetector(TextDetector):
         boxes: list[DetectedBox] = []
 
         if horizontal_list:
-            h_entries = horizontal_list[0] if isinstance(horizontal_list[0], list) else horizontal_list
+            h_entries = (
+                horizontal_list[0] if isinstance(horizontal_list[0], list) else horizontal_list
+            )
             for entry in h_entries:
                 if len(entry) >= 4:
                     x_min, x_max, y_min, y_max = entry[:4]
@@ -372,7 +370,13 @@ class PaddleOCRTextDetector(TextDetector):
 
         page = raw[0] if isinstance(raw, list) and raw and isinstance(raw[0], list) else raw
         for item in page or []:
-            poly = item[0] if isinstance(item, (list, tuple)) and len(item) == 2 and isinstance(item[0], (list, tuple, np.ndarray)) else item
+            poly = (
+                item[0]
+                if isinstance(item, (list, tuple))
+                and len(item) == 2
+                and isinstance(item[0], (list, tuple, np.ndarray))
+                else item
+            )
             pts = np.asarray(poly, dtype=np.float32)
             if pts.ndim == 2 and pts.shape[0] >= 2 and pts.shape[1] >= 2:
                 box = _clamp_box(

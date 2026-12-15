@@ -194,8 +194,7 @@ def check_receipt_disjointness(
     splits: Mapping[str, Sequence[SampleRecord]],
 ) -> dict[str, Any]:
     receipt_sets: dict[str, set[str]] = {
-        split: {rec.receipt_id for rec in splits.get(split, [])}
-        for split in CANONICAL_SPLITS
+        split: {rec.receipt_id for rec in splits.get(split, [])} for split in CANONICAL_SPLITS
     }
     receipt_counts = {split: len(rset) for split, rset in receipt_sets.items()}
     crop_counts = {split: len(splits.get(split, [])) for split in CANONICAL_SPLITS}

@@ -223,7 +223,10 @@ class TestCompareRuns(unittest.TestCase):
             self.assertTrue(json_out.is_file())
 
             md_text = md_out.read_text(encoding="utf-8")
-            self.assertIn("| Run | Model Head | Split Mode | Params | Train Time | Best Val CER | Best Val WER | Test CER | Test WER | Exact Match |", md_text)
+            self.assertIn(
+                "| Run | Model Head | Split Mode | Params | Train Time | Best Val CER | Best Val WER | Test CER | Test WER | Exact Match |",
+                md_text,
+            )
             self.assertIn("baseline_bigru_receipt_disjoint", md_text)
             self.assertIn("proposed_transformer_receipt_disjoint", md_text)
             self.assertIn("bigru", md_text)
@@ -361,7 +364,9 @@ class TestColabNotebooks(unittest.TestCase):
                 msg=f"Referenced repo file does not exist: {ref}",
             )
 
-        for match in re.findall(r"(?:scripts/[A-Za-z0-9_]+\.py|configs/[A-Za-z0-9_]+\.yaml)", combined):
+        for match in re.findall(
+            r"(?:scripts/[A-Za-z0-9_]+\.py|configs/[A-Za-z0-9_]+\.yaml)", combined
+        ):
             self.assertTrue(
                 (REPO_ROOT / match).is_file(),
                 msg=f"{TRAIN_NOTEBOOK.name} references non-existent file: {match}",
@@ -384,7 +389,9 @@ class TestColabNotebooks(unittest.TestCase):
                 msg=f"Referenced repo file does not exist: {ref}",
             )
 
-        for match in re.findall(r"(?:scripts/[A-Za-z0-9_]+\.py|configs/[A-Za-z0-9_]+\.yaml)", combined):
+        for match in re.findall(
+            r"(?:scripts/[A-Za-z0-9_]+\.py|configs/[A-Za-z0-9_]+\.yaml)", combined
+        ):
             self.assertTrue(
                 (REPO_ROOT / match).is_file(),
                 msg=f"{EVAL_NOTEBOOK.name} references non-existent file: {match}",

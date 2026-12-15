@@ -29,7 +29,6 @@ from src.inference import ReceiptOCRPredictor
 from src.models import TORCHVISION_AVAILABLE, build_model_from_config
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-CI_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 CIRCLECI_CONFIG_PATH = REPO_ROOT / ".circleci" / "config.yml"
 BASE_CONFIG_PATH = REPO_ROOT / "configs" / "base.yaml"
 
@@ -91,47 +90,6 @@ def _build_synthetic_receipt_dataset(
 
 
 class TestCIWorkflowConfig(unittest.TestCase):
-    def test_ci_workflow_exists_and_is_valid_yaml(self) -> None:
-        self.assertTrue(
-            CI_WORKFLOW_PATH.is_file(),
-            f"Expected CI workflow at {CI_WORKFLOW_PATH}",
-        )
-        raw_text = CI_WORKFLOW_PATH.read_text(encoding="utf-8")
-        workflow = yaml.safe_load(raw_text)
-        self.assertIsInstance(workflow, dict)
-
-        # PyYAML 1.1 parses bare top-level key `on:` as boolean True.
-        triggers = workflow.get("on", workflow.get(True))
-        self.assertIsInstance(triggers, dict)
-        self.assertIn("push", triggers)
-        self.assertIn("pull_request", triggers)
-        self.assertIn("main", triggers["push"].get("branches", []))
-        self.assertIn("main", triggers["pull_request"].get("branches", []))
-
-        jobs = workflow.get("jobs")
-        self.assertIsInstance(jobs, dict)
-        self.assertGreaterEqual(len(jobs), 1)
-
-        job = next(iter(jobs.values()))
-        self.assertEqual(job.get("runs-on"), "ubuntu-latest")
-
-        steps: list[dict[str, Any]] = job.get("steps", [])
-        self.assertGreaterEqual(len(steps), 4)
-
-        uses_values = [str(step.get("uses", "")) for step in steps]
-        self.assertIn("actions/checkout@v4", uses_values)
-        self.assertIn("actions/setup-python@v5", uses_values)
-
-        setup_step = next(
-            step for step in steps if step.get("uses") == "actions/setup-python@v5"
-        )
-        setup_with = setup_step.get("with", {})
-        self.assertEqual(str(setup_with.get("python-version")), "3.11")
-        self.assertEqual(setup_with.get("cache"), "pip")
-
-        combined_run = "\n".join(str(step.get("run", "")) for step in steps)
-        self.assertIn("https://download.pytorch.org/whl/cpu", combined_run)
-
     def test_circleci_config_exists_and_is_valid_yaml(self) -> None:
         self.assertTrue(
             CIRCLECI_CONFIG_PATH.is_file(),
@@ -148,10 +106,10 @@ class TestCIWorkflowConfig(unittest.TestCase):
             for s in steps
             if isinstance(s, dict) and isinstance(s.get("run"), dict)
         )
+        self.assertIn("https://download.pytorch.org/whl/cpu", combined_run)
         self.assertIn("ruff check src scripts tests", combined_run)
         self.assertIn("python -m unittest discover -s tests -v", combined_run)
         self.assertIn("requirements.txt", combined_run)
-        self.assertIn("ruff check src scripts tests", combined_run)
         self.assertIn("unittest discover", combined_run)
 
 

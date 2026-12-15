@@ -48,9 +48,7 @@ def build_checkpoint_state(
             else None
         ),
         "scaler_state_dict": (
-            scaler.state_dict()
-            if scaler is not None and hasattr(scaler, "state_dict")
-            else None
+            scaler.state_dict() if scaler is not None and hasattr(scaler, "state_dict") else None
         ),
         "best_metric": best_metric,
         "best_val_cer": best_val_cer,

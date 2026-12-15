@@ -122,7 +122,9 @@ class TestCTCGreedyDecode(unittest.TestCase):
             seq.append(idx)
 
         all_blanks = [0, 0, 0, 0]
-        log_probs = _make_log_probs_from_id_seqs([seq, all_blanks], len(self.vocab), time_major=True)
+        log_probs = _make_log_probs_from_id_seqs(
+            [seq, all_blanks], len(self.vocab), time_major=True
+        )
         tensor_like = _FakeTensor(log_probs)
         lengths_tensor = _FakeTensor(np.array([len(seq), 0], dtype=np.int64))
 
@@ -268,7 +270,7 @@ class TestNormalizationAndMetrics(unittest.TestCase):
         ]
         preds = [
             "아메리카노 4,000원",  # 1 char edit ('5'->'0'), 1 word edit
-            "합계 12,000원",      # exact match
+            "합계 12,000원",  # exact match
         ]
         metrics = evaluate_predictions(preds, refs)
 

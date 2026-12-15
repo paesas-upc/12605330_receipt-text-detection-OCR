@@ -324,7 +324,9 @@ def extract_top_errors(
             }
         )
 
-    errors.sort(key=lambda e: (-float(e["cer"]), -int(e["char_edits"]), e["receipt_id"], e["reference"]))
+    errors.sort(
+        key=lambda e: (-float(e["cer"]), -int(e["char_edits"]), e["receipt_id"], e["reference"])
+    )
     return errors[:top_k]
 
 
@@ -395,7 +397,9 @@ def load_run_record(
         params_total = _to_int(raw_params)
 
     history = _load_metrics_history(run_dir)
-    hist_best_epoch, hist_best_cer, hist_best_wer, hist_total_time = _infer_best_from_history(history)
+    hist_best_epoch, hist_best_cer, hist_best_wer, hist_total_time = _infer_best_from_history(
+        history
+    )
 
     train_time_sec = _to_float(run_summary.get("total_training_time_sec"))
     if train_time_sec is None:
@@ -562,7 +566,9 @@ def aggregate_seed_groups(run_records: list[dict[str, Any]]) -> list[dict[str, A
 
         first_head = next((r.get("model_head") for r in recs if r.get("model_head")), None)
         first_split = next((r.get("split_mode") for r in recs if r.get("split_mode")), None)
-        first_params = next((r.get("params_total") for r in recs if r.get("params_total") is not None), None)
+        first_params = next(
+            (r.get("params_total") for r in recs if r.get("params_total") is not None), None
+        )
 
         summaries.append(
             {
@@ -690,7 +696,11 @@ def build_markdown_report(
     if include_korie_baselines:
         lines.extend(["", KORIE_COMPARABILITY_FOOTNOTE])
 
-    runs_with_subsets = [r for r in run_records if isinstance(r.get("subset_metrics"), dict) and r.get("subset_metrics")]
+    runs_with_subsets = [
+        r
+        for r in run_records
+        if isinstance(r.get("subset_metrics"), dict) and r.get("subset_metrics")
+    ]
     if runs_with_subsets:
         lines.extend(["", "## Per-Subset CER Breakdown"])
         for dim in _SUBSET_DIMENSIONS:
@@ -705,7 +715,9 @@ def build_markdown_report(
                             subset_keys.append(k)
             if not subset_keys:
                 continue
-            header_cols = ["Subset"] + [f"{_md_escape(str(r['run_name']))} (CER / N)" for r in runs_with_subsets]
+            header_cols = ["Subset"] + [
+                f"{_md_escape(str(r['run_name']))} (CER / N)" for r in runs_with_subsets
+            ]
             align_cols = ["---"] + ["---:"] * len(runs_with_subsets)
             lines.extend(
                 [
@@ -767,8 +779,7 @@ def compare_runs(
 ) -> tuple[dict[str, Any], str]:
     """Compare ``run_dirs`` and return ``(json_payload, markdown_report)``."""
     records = [
-        load_run_record(rdir, eval_pattern=eval_pattern, top_errors=top_errors)
-        for rdir in run_dirs
+        load_run_record(rdir, eval_pattern=eval_pattern, top_errors=top_errors) for rdir in run_dirs
     ]
     seed_groups = aggregate_seed_groups(records) if group_seeds else []
 

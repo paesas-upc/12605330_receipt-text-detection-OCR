@@ -75,9 +75,7 @@ class ExperimentLogger:
         self.metrics_csv_path = self.log_dir / "metrics.csv"
         self.metrics_json_path = self.log_dir / "metrics.json"
         self.run_summary_path = self.log_dir / "run_summary.json"
-        self.config: dict[str, Any] | None = (
-            _to_json_safe(config) if config is not None else None
-        )
+        self.config: dict[str, Any] | None = _to_json_safe(config) if config is not None else None
 
         self.history: list[dict[str, Any]] = []
         if resume and self.metrics_json_path.exists():
@@ -86,7 +84,9 @@ class ExperimentLogger:
         self.writer: Any = None
         if enable_tensorboard:
             if TENSORBOARD_AVAILABLE and _SummaryWriter is not None:
-                tb_dir = Path(tensorboard_dir) if tensorboard_dir is not None else (self.log_dir / "tb")
+                tb_dir = (
+                    Path(tensorboard_dir) if tensorboard_dir is not None else (self.log_dir / "tb")
+                )
                 tb_dir.mkdir(parents=True, exist_ok=True)
                 self.writer = _SummaryWriter(log_dir=str(tb_dir))
             else:
@@ -199,11 +199,7 @@ class ExperimentLogger:
         resolved_best_epoch = best_epoch if best_epoch is not None else inferred_epoch
         resolved_best_cer = best_val_cer if best_val_cer is not None else inferred_cer
         resolved_best_wer = best_val_wer if best_val_wer is not None else inferred_wer
-        resolved_config = (
-            _to_json_safe(config)
-            if config is not None
-            else self.config
-        )
+        resolved_config = _to_json_safe(config) if config is not None else self.config
 
         summary: dict[str, Any] = {
             "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),

@@ -80,9 +80,7 @@ def build_optimizer_param_groups(
     backbone = getattr(target, "backbone", None)
 
     if backbone is not None and callable(getattr(backbone, "parameters", None)):
-        backbone_params = [
-            p for p in backbone.parameters() if getattr(p, "requires_grad", True)
-        ]
+        backbone_params = [p for p in backbone.parameters() if getattr(p, "requires_grad", True)]
         backbone_ids = {id(p) for p in backbone_params}
         head_params = [
             p
@@ -288,16 +286,8 @@ class Trainer:
             if criterion is not None
             else nn.CTCLoss(blank=self.ctc_blank_id, zero_infinity=True)
         )
-        self.optimizer = (
-            optimizer
-            if optimizer is not None
-            else self._build_optimizer(train_cfg)
-        )
-        self.scheduler = (
-            scheduler
-            if scheduler is not None
-            else self._build_scheduler(train_cfg)
-        )
+        self.optimizer = optimizer if optimizer is not None else self._build_optimizer(train_cfg)
+        self.scheduler = scheduler if scheduler is not None else self._build_scheduler(train_cfg)
         self.scaler = _make_grad_scaler(enabled=self.use_amp)
 
         # Training state (preserved across checkpoints / resume).
@@ -355,9 +345,7 @@ class Trainer:
                     min_lr_ratio=min_lr_ratio,
                 ),
             )
-        raise ValueError(
-            f"Unsupported scheduler {sched_name!r}. Expected 'cosine' or 'none'."
-        )
+        raise ValueError(f"Unsupported scheduler {sched_name!r}. Expected 'cosine' or 'none'.")
 
     def _forward_model(self, images: Any, image_widths: Any = None) -> Any:
         accepts_widths = getattr(self, "_model_accepts_image_widths", None)

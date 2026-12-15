@@ -245,7 +245,9 @@ def load_personal_crop_records(
                 continue
 
             raw_rid = entry.get("receipt_id")
-            receipt_id = str(raw_rid).strip() if raw_rid else infer_receipt_id_from_filename(img_path)
+            receipt_id = (
+                str(raw_rid).strip() if raw_rid else infer_receipt_id_from_filename(img_path)
+            )
             records.append(
                 SampleRecord(
                     image_path=str(img_path.resolve()),
@@ -292,10 +294,7 @@ def load_personal_crop_records(
             if manifest_path.is_file() and stats["excluded_pending"] > 0 and not include_pending
             else ""
         )
-        raise ValueError(
-            f"No usable personal receipt crops found in {root} "
-            f"(stats={stats}).{hint}"
-        )
+        raise ValueError(f"No usable personal receipt crops found in {root} (stats={stats}).{hint}")
 
     return records, stats
 

@@ -108,9 +108,7 @@ def ctc_beam_search_decode(
 
     blank_id = int(getattr(vocab, "blank_id", 0))
     if not (0 <= blank_id < num_classes):
-        raise ValueError(
-            f"blank_id={blank_id} is out of bounds for num_classes={num_classes}."
-        )
+        raise ValueError(f"blank_id={blank_id} is out of bounds for num_classes={num_classes}.")
 
     # Cap per-step candidate expansion for large vocabularies while staying exact for small ones.
     top_k = min(num_classes, max(beam_width * 3, 32))

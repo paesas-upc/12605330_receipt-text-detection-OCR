@@ -50,8 +50,7 @@ def build_extraction_prompt(lines: Sequence[str]) -> list[dict[str, str]]:
     cleaned_lines = [str(line).strip() for line in lines if str(line).strip()]
     ocr_block = "\n".join(cleaned_lines)
     user_content = (
-        "Extract the structured receipt JSON from the following OCR lines:\n\n"
-        f"{ocr_block}"
+        f"Extract the structured receipt JSON from the following OCR lines:\n\n{ocr_block}"
     )
     return [
         {"role": "system", "content": _SYSTEM_PROMPT},
@@ -197,9 +196,7 @@ class QwenReceiptParser(ReceiptParser):
             )
 
         self._tokenizer = AutoTokenizer.from_pretrained(self.model_id)
-        self._model = AutoModelForCausalLM.from_pretrained(
-            self.model_id, **model_kwargs
-        )
+        self._model = AutoModelForCausalLM.from_pretrained(self.model_id, **model_kwargs)
         self._model.eval()
 
     def _generate(self, messages: list[dict[str, str]]) -> str:
@@ -232,9 +229,7 @@ class QwenReceiptParser(ReceiptParser):
 
         prompt_len = inputs["input_ids"].shape[-1]
         generated_ids = output_ids[0][prompt_len:]
-        return str(
-            self._tokenizer.decode(generated_ids, skip_special_tokens=True)
-        )
+        return str(self._tokenizer.decode(generated_ids, skip_special_tokens=True))
 
     def parse(
         self,

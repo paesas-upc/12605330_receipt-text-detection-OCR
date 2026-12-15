@@ -42,8 +42,8 @@ With these changes, I ran Round 2 across 3 random seeds on `receipt_disjoint` an
 | Round 1 (`receipt_disjoint`, raw, `w=384`, seed 42) | Proposed CNN-Transformer | 12.44M | 19.90% | 36.29% | 74.36% |
 | **Round 2 (`receipt_disjoint`, split, `w=800`, 3 seeds)** | **Baseline CNN-BiGRU** | **13.69M** | **5.61% ± 0.15%** | **16.50% ± 1.23%** | **87.19% ± 0.83%** |
 | **Round 2 (`receipt_disjoint`, split, `w=800`, 3 seeds)** | **Proposed CNN-Transformer** | **12.44M (-9.1%)** | **5.55% ± 0.12%** | **16.28% ± 0.44%** | **87.80% ± 0.43%** |
-| Cleaned `official` split (split, `w=800`, seed 42) | Baseline CNN-BiGRU | 13.69M | 5.69% | — | — |
-| Cleaned `official` split (split, `w=800`, seed 42) | Proposed CNN-Transformer | 12.44M | **5.64%** | 15.16% | — |
+| Cleaned `official` split (split, `w=800`, seed 42) | Baseline CNN-BiGRU | 13.69M | 5.69% | 16.16% | 87.53% |
+| Cleaned `official` split (split, `w=800`, seed 42) | Proposed CNN-Transformer | 12.44M | **5.64%** | 15.16% | 87.53% |
 | *KORIE Published (raw crop-level official split)*\* | *PaddleOCR / Attention-BiGRU* | — | *15.84% / 22.69%* | *26.73% / 44.47%* | — |
 
 *\*Comparability note: KORIE's published OCR baselines (PaddleOCR `15.84%` CER, Attention-BiGRU `22.69%` CER) were evaluated on the raw, unsplit crop-level official split, which contains receipt overlap and unsplit multi-line crops. My cleaned `official` split applies multi-line splitting and drops unmatched multi-line boxes, so the numbers are not directly identical in preprocessing.*
@@ -92,7 +92,7 @@ WER also dropped from `91.45%` to `42.49%`, and the fine-tuned model learned to 
 flowchart LR
     A["Receipt Photo (JPG/PNG)"] --> B["Text Detector (EasyOCR / KORIE Crops)"]
     B --> C["Multi-Line Splitter (Horizontal Projection Profile)"]
-    C --> D["Preprocessing (Resize H=32, max W=800 + Augment)"]
+    C --> D["Preprocessing (Resize H=48, max W=800 + Augment)"]
     D --> E["CNN Backbone (ResNet-18 Feature Sequence)"]
     E --> F1["Baseline: 2-Layer BiGRU (13.69M)"]
     E --> F2["Proposed: Transformer Encoder (12.44M)"]
@@ -150,7 +150,7 @@ python scripts/train.py \
 # Evaluation (greedy or beam_search)
 python scripts/evaluate.py \
   --config configs/transformer.yaml \
-  --checkpoint runs/transformer_seed42/best.pt \
+  --checkpoint runs/transformer_seed42/checkpoints/best.pt \
   --data-dir data/korie \
   --split-mode receipt_disjoint \
   --split test \
@@ -166,7 +166,7 @@ python scripts/eval_ie.py --ie-dir data/korie/IE --parser qwen
 python scripts/predict_receipt.py \
   --image path/to/receipt.png \
   --config configs/transformer.yaml \
-  --checkpoint runs/transformer_seed42/best.pt \
+  --checkpoint runs/transformer_seed42/checkpoints/best.pt \
   --vocab-path data/splits/receipt_disjoint_vocab.json \
   --detector easyocr \
   --parser rule_based \
@@ -276,7 +276,7 @@ For Assignment 3, I plan to build a small Streamlit application. A user will upl
 | **Application to present the results** | Build a Streamlit demo for receipt upload, OCR review, optional item extraction, item assignment, and cost splitting. | 7 h | Pending (Assignment 3) |
 | **Final report** | Describe related work, the dataset, method, evaluation, results, limitations, and compute use. | 8 h | Pending (Assignment 3) |
 | **Presentation** | Prepare slides, select examples, explain the results and limitations, and rehearse. | 4 h | Pending (Assignment 3) |
-| **Core project total** | Excludes the optional extensions and personal test set. | **55 h** | **61 h** |
+| **Total (core + optional)** | Core tasks (`49 h` actual) plus optional structured extraction and personal test set (`12 h` actual). | **55 h (+9 h)** | **61 h** |
 
 ---
 

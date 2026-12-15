@@ -14,7 +14,7 @@ except ImportError:  # pragma: no cover - exercised when editdistance is absent
     _editdistance = None
 
 _FULLWIDTH_EXTRA_MAP: dict[int, str] = {
-    0x3000: " ",       # Ideographic (fullwidth) space -> ASCII space
+    0x3000: " ",  # Ideographic (fullwidth) space -> ASCII space
     0xFFE0: "\u00a2",  # Fullwidth cent sign -> ¢
     0xFFE1: "\u00a3",  # Fullwidth pound sign -> £
     0xFFE5: "\u00a5",  # Fullwidth yen sign -> ¥
@@ -75,9 +75,9 @@ def _levenshtein_dp(seq_a: Sequence[Any], seq_b: Sequence[Any]) -> int:
         for j, item_b in enumerate(seq_b, start=1):
             cost = 0 if item_a == item_b else 1
             curr[j] = min(
-                prev[j] + 1,        # deletion
-                curr[j - 1] + 1,    # insertion
-                prev[j - 1] + cost, # substitution
+                prev[j] + 1,  # deletion
+                curr[j - 1] + 1,  # insertion
+                prev[j - 1] + cost,  # substitution
             )
         prev = curr
     return prev[len_b]
@@ -266,8 +266,7 @@ def evaluate_predictions_by_subset(
     n = len(predictions)
     if n != len(references):
         raise ValueError(
-            f"predictions and references must have the same length, "
-            f"got {n} and {len(references)}."
+            f"predictions and references must have the same length, got {n} and {len(references)}."
         )
     if source_types is not None and len(source_types) != n:
         raise ValueError(
@@ -298,7 +297,11 @@ def evaluate_predictions_by_subset(
     for idx, ref in enumerate(references):
         norm_ref = normalize_eval_text(ref, **norm_kwargs)
 
-        src = str(source_types[idx]).strip() if source_types is not None and source_types[idx] else "single_line"
+        src = (
+            str(source_types[idx]).strip()
+            if source_types is not None and source_types[idx]
+            else "single_line"
+        )
         by_source[src].append(idx)
 
         fld: str | None = None
@@ -313,15 +316,25 @@ def evaluate_predictions_by_subset(
 
     return {
         "source_type": _evaluate_grouped_indices(
-            by_source, predictions, references, canonical_order=_CANONICAL_SOURCE_TYPES, **norm_kwargs
+            by_source,
+            predictions,
+            references,
+            canonical_order=_CANONICAL_SOURCE_TYPES,
+            **norm_kwargs,
         ),
-        "field_type": _evaluate_grouped_indices(
-            by_field, predictions, references, **norm_kwargs
-        ),
+        "field_type": _evaluate_grouped_indices(by_field, predictions, references, **norm_kwargs),
         "length_bucket": _evaluate_grouped_indices(
-            by_length, predictions, references, canonical_order=_CANONICAL_LENGTH_BUCKETS, **norm_kwargs
+            by_length,
+            predictions,
+            references,
+            canonical_order=_CANONICAL_LENGTH_BUCKETS,
+            **norm_kwargs,
         ),
         "script_type": _evaluate_grouped_indices(
-            by_script, predictions, references, canonical_order=_CANONICAL_SCRIPT_TYPES, **norm_kwargs
+            by_script,
+            predictions,
+            references,
+            canonical_order=_CANONICAL_SCRIPT_TYPES,
+            **norm_kwargs,
         ),
     }

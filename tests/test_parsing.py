@@ -272,7 +272,9 @@ class TestQwenReceiptParser(unittest.TestCase):
         fenced = 'Here is the result:\n```json\n{"merchant_name": "CU", "total": 3000}\n```\nDone!'
         self.assertEqual(extract_json_from_response(fenced)["merchant_name"], "CU")
 
-        noisy = 'Sure! Extracted fields: {"merchant_name": "Lidl", "total": 12.40,} Hope this helps.'
+        noisy = (
+            'Sure! Extracted fields: {"merchant_name": "Lidl", "total": 12.40,} Hope this helps.'
+        )
         self.assertEqual(extract_json_from_response(noisy)["total"], 12.40)
 
         with self.assertRaises(ValueError):

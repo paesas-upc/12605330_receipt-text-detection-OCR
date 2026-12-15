@@ -178,15 +178,11 @@ class ParsedReceipt:
         transaction_time = _to_str_or_none(
             _first_present(data, ("transaction_time", "TransactionTime", "time", "Time"))
         )
-        subtotal = parse_number(
-            _first_present(data, ("subtotal", "Subtotal", "SubTotal"))
-        )
+        subtotal = parse_number(_first_present(data, ("subtotal", "Subtotal", "SubTotal")))
         total_tax = parse_number(
             _first_present(data, ("total_tax", "TotalTax", "tax", "Tax", "vat", "VAT"))
         )
-        total = parse_number(
-            _first_present(data, ("total", "Total", "grand_total", "GrandTotal"))
-        )
+        total = parse_number(_first_present(data, ("total", "Total", "grand_total", "GrandTotal")))
 
         raw_items = _first_present(data, ("items", "Items", "line_items"))
         items: list[ReceiptItem] = []
@@ -200,15 +196,9 @@ class ParsedReceipt:
                         items.append(item)
 
         raw_lines_val = _first_present(data, ("raw_lines", "lines", "ocr_lines"))
-        raw_lines = (
-            [str(line) for line in raw_lines_val]
-            if isinstance(raw_lines_val, list)
-            else []
-        )
+        raw_lines = [str(line) for line in raw_lines_val] if isinstance(raw_lines_val, list) else []
 
-        parser_name = (
-            _to_str_or_none(_first_present(data, ("parser_name", "parser"))) or "unknown"
-        )
+        parser_name = _to_str_or_none(_first_present(data, ("parser_name", "parser"))) or "unknown"
 
         return cls(
             merchant_name=merchant_name,

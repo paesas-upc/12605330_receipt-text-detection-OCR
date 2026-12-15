@@ -37,9 +37,21 @@ class TestKorieInspect(unittest.TestCase):
             (root / "train" / "annotations.json").write_text(
                 json.dumps(
                     [
-                        {"image_path": "images/r001_crop_01.png", "text": "아메리카노", "receipt_id": "r001"},
-                        {"image_path": "images/r001_crop_02.png", "text": "4,500원", "receipt_id": "r001"},
-                        {"image_path": "images/r002_crop_01.png", "text": "합계", "receipt_id": "r002"},
+                        {
+                            "image_path": "images/r001_crop_01.png",
+                            "text": "아메리카노",
+                            "receipt_id": "r001",
+                        },
+                        {
+                            "image_path": "images/r001_crop_02.png",
+                            "text": "4,500원",
+                            "receipt_id": "r001",
+                        },
+                        {
+                            "image_path": "images/r002_crop_01.png",
+                            "text": "합계",
+                            "receipt_id": "r002",
+                        },
                     ],
                     ensure_ascii=False,
                 ),
@@ -155,8 +167,12 @@ class TestKorieInspect(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
-            (root / "splits" / "val.txt").write_text("crops/rec_20/c1.png\t라면\n", encoding="utf-8")
-            (root / "splits" / "test.txt").write_text("crops/rec_30/c1.png\t떡볶이\n", encoding="utf-8")
+            (root / "splits" / "val.txt").write_text(
+                "crops/rec_20/c1.png\t라면\n", encoding="utf-8"
+            )
+            (root / "splits" / "test.txt").write_text(
+                "crops/rec_30/c1.png\t떡볶이\n", encoding="utf-8"
+            )
 
             report = inspect_korie_dataset(root)
             self.assertTrue(report.passed)

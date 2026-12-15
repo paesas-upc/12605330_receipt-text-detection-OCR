@@ -205,11 +205,7 @@ def _parse_entities_into_record(
             or ""
         )
         raw_text = (
-            ent.get("text")
-            or ent.get("value")
-            or ent.get("word")
-            or ent.get("content")
-            or ""
+            ent.get("text") or ent.get("value") or ent.get("word") or ent.get("content") or ""
         )
         text = str(raw_text).strip()
         if text:
@@ -250,12 +246,8 @@ def _parse_entities_into_record(
                 "name": item_names[idx] if idx < len(item_names) else "",
                 "quantity": item_qtys[idx] if idx < len(item_qtys) else None,
                 "unit": item_units[idx] if idx < len(item_units) else None,
-                "unit_price": (
-                    item_unit_prices[idx] if idx < len(item_unit_prices) else None
-                ),
-                "total_price": (
-                    item_total_prices[idx] if idx < len(item_total_prices) else None
-                ),
+                "unit_price": (item_unit_prices[idx] if idx < len(item_unit_prices) else None),
+                "total_price": (item_total_prices[idx] if idx < len(item_total_prices) else None),
             }
         )
     record["items"] = items
@@ -321,16 +313,10 @@ def _normalize_reference_record(
             items_list.append(
                 {
                     "name": str(names_l[idx]).strip() if idx < len(names_l) else "",
-                    "quantity": (
-                        parse_number(qtys_l[idx]) if idx < len(qtys_l) else None
-                    ),
+                    "quantity": (parse_number(qtys_l[idx]) if idx < len(qtys_l) else None),
                     "unit": None,
-                    "unit_price": (
-                        parse_number(prices_l[idx]) if idx < len(prices_l) else None
-                    ),
-                    "total_price": (
-                        parse_number(totals_l[idx]) if idx < len(totals_l) else None
-                    ),
+                    "unit_price": (parse_number(prices_l[idx]) if idx < len(prices_l) else None),
+                    "total_price": (parse_number(totals_l[idx]) if idx < len(totals_l) else None),
                 }
             )
 
@@ -356,19 +342,11 @@ def _extract_records_from_json_payload(
     """Extract one or more normalized reference records from a decoded JSON payload."""
     if isinstance(payload, list):
         if _is_entity_list(payload):
-            return [
-                _normalize_reference_record(
-                    {"entities": payload}, default_id=source_stem
-                )
-            ]
+            return [_normalize_reference_record({"entities": payload}, default_id=source_stem)]
         records: list[dict[str, Any]] = []
         for idx, elem in enumerate(payload):
             if isinstance(elem, Mapping):
-                records.append(
-                    _normalize_reference_record(
-                        elem, default_id=f"{source_stem}_{idx}"
-                    )
-                )
+                records.append(_normalize_reference_record(elem, default_id=f"{source_stem}_{idx}"))
         return records
 
     if isinstance(payload, Mapping):
@@ -378,9 +356,7 @@ def _extract_records_from_json_payload(
             if isinstance(val, list) and val and not _is_entity_list(val):
                 if isinstance(val[0], Mapping):
                     return [
-                        _normalize_reference_record(
-                            elem, default_id=f"{source_stem}_{idx}"
-                        )
+                        _normalize_reference_record(elem, default_id=f"{source_stem}_{idx}")
                         for idx, elem in enumerate(val)
                         if isinstance(elem, Mapping)
                     ]
@@ -485,9 +461,7 @@ def load_korie_ie_annotations(path: str | Path) -> list[dict[str, Any]]:
 
     data_files: list[Path]
     if target.is_dir():
-        data_files = sorted(
-            set(target.rglob("*.json")) | set(target.rglob("*.csv"))
-        )
+        data_files = sorted(set(target.rglob("*.json")) | set(target.rglob("*.csv")))
     else:
         data_files = [target]
 
@@ -498,9 +472,7 @@ def load_korie_ie_annotations(path: str | Path) -> list[dict[str, Any]]:
         else:
             with data_file.open("r", encoding="utf-8-sig") as fh:
                 payload = json.load(fh)
-            records.extend(
-                _extract_records_from_json_payload(payload, source_stem=data_file.stem)
-            )
+            records.extend(_extract_records_from_json_payload(payload, source_stem=data_file.stem))
     return records
 
 
@@ -537,11 +509,7 @@ def _match_number_multiset(preds: list[float], refs: list[float]) -> int:
 def _compute_prf(tp: int, fp: int, fn: int) -> tuple[float, float, float]:
     precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
     recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
-    f1 = (
-        (2.0 * precision * recall / (precision + recall))
-        if (precision + recall) > 0.0
-        else 0.0
-    )
+    f1 = (2.0 * precision * recall / (precision + recall)) if (precision + recall) > 0.0 else 0.0
     return precision, recall, f1
 
 
@@ -552,8 +520,7 @@ def evaluate_structured_extraction(
     """Compute micro-averaged and per-field precision, recall, and F1 against KORIE IE references."""
     if len(predictions) != len(references):
         raise ValueError(
-            f"Length mismatch: got {len(predictions)} predictions and "
-            f"{len(references)} references."
+            f"Length mismatch: got {len(predictions)} predictions and {len(references)} references."
         )
 
     counts: dict[str, dict[str, int]] = {
@@ -607,12 +574,8 @@ def evaluate_structured_extraction(
             for it in (ref.get("items") or [])
         ]
 
-        pred_names = [
-            n for n in (_normalize_text(it.get("name")) for it in pred_items) if n
-        ]
-        ref_names = [
-            n for n in (_normalize_text(it.get("name")) for it in ref_items) if n
-        ]
+        pred_names = [n for n in (_normalize_text(it.get("name")) for it in pred_items) if n]
+        ref_names = [n for n in (_normalize_text(it.get("name")) for it in ref_items) if n]
         m_names = _match_text_multiset(pred_names, ref_names)
         counts["item_name"]["tp"] += m_names
         counts["item_name"]["fp"] += len(pred_names) - m_names

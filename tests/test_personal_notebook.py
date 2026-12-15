@@ -54,10 +54,14 @@ class TestPersonalFinetuneNotebook(unittest.TestCase):
         markdown_cell_count = 0
         for idx, cell in enumerate(cells):
             cell_type = cell.get("cell_type")
-            self.assertIn(cell_type, ("code", "markdown"), msg=f"Cell #{idx} invalid cell_type: {cell_type}")
+            self.assertIn(
+                cell_type, ("code", "markdown"), msg=f"Cell #{idx} invalid cell_type: {cell_type}"
+            )
 
             source = self._cell_source(cell)
-            self.assertTrue(source.strip(), msg=f"{NOTEBOOK_PATH.name} cell #{idx} has empty source.")
+            self.assertTrue(
+                source.strip(), msg=f"{NOTEBOOK_PATH.name} cell #{idx} has empty source."
+            )
 
             if cell_type == "markdown":
                 markdown_cell_count += 1

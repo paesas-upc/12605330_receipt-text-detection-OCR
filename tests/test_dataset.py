@@ -199,7 +199,15 @@ class TestKorieOCRDatasetAndCollate(unittest.TestCase):
 
         self.assertEqual(
             set(batch.keys()),
-            {"images", "image_widths", "targets", "target_lengths", "texts", "receipt_ids", "image_paths"},
+            {
+                "images",
+                "image_widths",
+                "targets",
+                "target_lengths",
+                "texts",
+                "receipt_ids",
+                "image_paths",
+            },
         )
         self.assertEqual(batch["images"].shape, (3, 3, 48, 180))
         self.assertEqual(batch["image_widths"].tolist(), [60, 180, 120])

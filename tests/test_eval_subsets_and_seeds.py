@@ -89,17 +89,17 @@ class TestSubsetEvaluationMetrics(unittest.TestCase):
 
     def test_evaluate_predictions_by_subset_breakdowns(self) -> None:
         refs = [
-            "4,500",                          # digits_only, 5-10, single_line, Item_Unit_Price
-            "12,000",                         # digits_only, 5-10, split_from_multiline, Item_Total_Price
-            "아메리카노",                      # has_hangul, 5-10, single_line, MerchantName
-            "VISA",                           # latin_or_mixed, 1-4, multiline_unsplit, CardType
+            "4,500",  # digits_only, 5-10, single_line, Item_Unit_Price
+            "12,000",  # digits_only, 5-10, split_from_multiline, Item_Total_Price
+            "아메리카노",  # has_hangul, 5-10, single_line, MerchantName
+            "VISA",  # latin_or_mixed, 1-4, multiline_unsplit, CardType
             "서울특별시 강남구 테헤란로 123456",  # has_hangul, 21+, single_line, MerchantAddress
         ]
         preds = [
-            "4,500",                          # exact
-            "12,500",                         # 1 char edit / 6 chars
-            "아메리카노",                      # exact
-            "XXXX",                           # 4 char edits / 4 chars
+            "4,500",  # exact
+            "12,500",  # 1 char edit / 6 chars
+            "아메리카노",  # exact
+            "XXXX",  # 4 char edits / 4 chars
             "서울특별시 강남구 테헤란로 123456",  # exact
         ]
         source_types = [
@@ -124,7 +124,9 @@ class TestSubsetEvaluationMetrics(unittest.TestCase):
             image_paths=image_paths,
         )
 
-        self.assertEqual(set(subsets.keys()), {"source_type", "field_type", "length_bucket", "script_type"})
+        self.assertEqual(
+            set(subsets.keys()), {"source_type", "field_type", "length_bucket", "script_type"}
+        )
 
         self.assertEqual(subsets["source_type"]["single_line"]["num_samples"], 3)
         self.assertAlmostEqual(subsets["source_type"]["single_line"]["cer"], 0.0)
@@ -161,11 +163,15 @@ class TestSubsetEvaluationMetrics(unittest.TestCase):
         with self.assertRaises(ValueError):
             evaluate_predictions_by_subset(["a"], ["a", "b"])
         with self.assertRaises(ValueError):
-            evaluate_predictions_by_subset(["a"], ["a"], source_types=["single_line", "single_line"])
+            evaluate_predictions_by_subset(
+                ["a"], ["a"], source_types=["single_line", "single_line"]
+            )
 
     def test_evaluate_script_subset_helpers(self) -> None:
         records = [
-            _DummyRecord("IMG001_Total.jpg", "10,000", source_type="single_line", field_type="Total"),
+            _DummyRecord(
+                "IMG001_Total.jpg", "10,000", source_type="single_line", field_type="Total"
+            ),
             _DummyRecord(
                 "IMG002_Item_Unit_Price_line00.jpg",
                 "3,500",
@@ -175,7 +181,11 @@ class TestSubsetEvaluationMetrics(unittest.TestCase):
         ]
         preds = [
             {"image_path": "IMG001_Total.jpg", "reference": "10,000", "prediction": "10,000"},
-            {"image_path": "IMG002_Item_Unit_Price_line00.jpg", "reference": "3,500", "prediction": "3,000"},
+            {
+                "image_path": "IMG002_Item_Unit_Price_line00.jpg",
+                "reference": "3,500",
+                "prediction": "3,000",
+            },
         ]
         subsets = eval_script._compute_subset_metrics(preds, records)
         self.assertEqual(subsets["source_type"]["single_line"]["num_samples"], 1)
@@ -274,12 +284,32 @@ class TestCompareRunsMultiSeedAndSubsets(unittest.TestCase):
             root = Path(tmp)
             subset_sample = {
                 "source_type": {
-                    "single_line": {"cer": 0.10, "wer": 0.20, "exact_match": 0.80, "num_samples": 80},
-                    "split_from_multiline": {"cer": 0.25, "wer": 0.35, "exact_match": 0.60, "num_samples": 20},
+                    "single_line": {
+                        "cer": 0.10,
+                        "wer": 0.20,
+                        "exact_match": 0.80,
+                        "num_samples": 80,
+                    },
+                    "split_from_multiline": {
+                        "cer": 0.25,
+                        "wer": 0.35,
+                        "exact_match": 0.60,
+                        "num_samples": 20,
+                    },
                 },
                 "script_type": {
-                    "digits_only": {"cer": 0.08, "wer": 0.15, "exact_match": 0.85, "num_samples": 40},
-                    "has_hangul": {"cer": 0.15, "wer": 0.28, "exact_match": 0.70, "num_samples": 60},
+                    "digits_only": {
+                        "cer": 0.08,
+                        "wer": 0.15,
+                        "exact_match": 0.85,
+                        "num_samples": 40,
+                    },
+                    "has_hangul": {
+                        "cer": 0.15,
+                        "wer": 0.28,
+                        "exact_match": 0.70,
+                        "num_samples": 60,
+                    },
                 },
             }
 
@@ -345,12 +375,22 @@ class TestCompareRunsMultiSeedAndSubsets(unittest.TestCase):
             self.assertIn("seed_groups", payload)
             self.assertEqual(len(payload["seed_groups"]), 2)
 
-            grp_base = next(g for g in payload["seed_groups"] if g["group_name"] == "baseline_bigru_receipt_disjoint")
+            grp_base = next(
+                g
+                for g in payload["seed_groups"]
+                if g["group_name"] == "baseline_bigru_receipt_disjoint"
+            )
             self.assertEqual(grp_base["seeds"], [42, 123, 777])
             self.assertEqual(grp_base["num_seeds"], 3)
-            self.assertAlmostEqual(grp_base["test_cer"]["mean"], statistics.mean([0.15, 0.17, 0.16]), places=6)
-            self.assertAlmostEqual(grp_base["test_cer"]["std"], statistics.stdev([0.15, 0.17, 0.16]), places=6)
-            self.assertAlmostEqual(grp_base["test_exact_match"]["mean"], statistics.mean([0.72, 0.70, 0.71]), places=6)
+            self.assertAlmostEqual(
+                grp_base["test_cer"]["mean"], statistics.mean([0.15, 0.17, 0.16]), places=6
+            )
+            self.assertAlmostEqual(
+                grp_base["test_cer"]["std"], statistics.stdev([0.15, 0.17, 0.16]), places=6
+            )
+            self.assertAlmostEqual(
+                grp_base["test_exact_match"]["mean"], statistics.mean([0.72, 0.70, 0.71]), places=6
+            )
 
             self.assertIn("## Multi-Seed Summary (Mean ± Std)", md_text)
             self.assertIn("16.00% ± 1.00%", md_text)
@@ -372,7 +412,9 @@ class TestRound2ColabNotebooks(unittest.TestCase):
         assert nb["nbformat"] == 4
         sources: list[str] = []
         for cell in nb["cells"]:
-            src = "".join(cell["source"]) if isinstance(cell["source"], list) else str(cell["source"])
+            src = (
+                "".join(cell["source"]) if isinstance(cell["source"], list) else str(cell["source"])
+            )
             sources.append(src)
             if cell["cell_type"] == "code":
                 cleaned = "\n".join(

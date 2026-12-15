@@ -303,9 +303,7 @@ class TestPrepareSplitsCLIMultiline(unittest.TestCase):
                 self.assertEqual(rec.field_type, "Item_Unit_Price")
                 self.assertTrue(Path(rec.image_path).is_file())
                 self.assertTrue(
-                    str(Path(rec.image_path).resolve()).startswith(
-                        str(custom_crops_dir.resolve())
-                    )
+                    str(Path(rec.image_path).resolve()).startswith(str(custom_crops_dir.resolve()))
                 )
 
     def test_prepare_splits_relative_data_dir_resolves_images(self) -> None:

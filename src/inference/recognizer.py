@@ -217,9 +217,7 @@ class ReceiptOCRPredictor:
                 self.model.eval()
 
         self._use_torch_tensors: bool = bool(
-            TORCH_AVAILABLE
-            and torch is not None
-            and isinstance(self.model, torch.nn.Module)
+            TORCH_AVAILABLE and torch is not None and isinstance(self.model, torch.nn.Module)
         )
 
         if transform is not None:
@@ -288,7 +286,11 @@ class ReceiptOCRPredictor:
         for c_idx, fill_val in enumerate(pad_values):
             batch_np[:, c_idx, :, :] = float(fill_val)
         for b_idx, item in enumerate(items):
-            arr = item.detach().cpu().numpy() if hasattr(item, "detach") else np.asarray(item, dtype=np.float32)
+            arr = (
+                item.detach().cpu().numpy()
+                if hasattr(item, "detach")
+                else np.asarray(item, dtype=np.float32)
+            )
             w_i = int(arr.shape[-1])
             batch_np[b_idx, :, :, :w_i] = arr
         return batch_np, widths
@@ -355,9 +357,7 @@ class ReceiptOCRPredictor:
         predictions: list[str] = []
 
         no_grad_ctx = (
-            torch.no_grad()
-            if (TORCH_AVAILABLE and torch is not None)
-            else contextlib.nullcontext()
+            torch.no_grad() if (TORCH_AVAILABLE and torch is not None) else contextlib.nullcontext()
         )
         with no_grad_ctx:
             for start in range(0, len(pil_images), chunk_size):
@@ -448,7 +448,9 @@ def merge_recognized_lines_by_row(
                 continue
             if line.box is None:
                 if pending_boxed:
-                    merged_mixed.extend(merge_recognized_lines_by_row(pending_boxed, y_overlap_ratio))
+                    merged_mixed.extend(
+                        merge_recognized_lines_by_row(pending_boxed, y_overlap_ratio)
+                    )
                     pending_boxed.clear()
                 merged_mixed.append(line.text.strip())
             else:

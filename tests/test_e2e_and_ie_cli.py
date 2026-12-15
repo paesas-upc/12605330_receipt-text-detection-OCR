@@ -310,7 +310,9 @@ class TestIEAndE2EColabNotebook(unittest.TestCase):
                 msg=f"Referenced repo file does not exist: {ref}",
             )
 
-        for match in re.findall(r"(?:scripts/[A-Za-z0-9_]+\.py|configs/[A-Za-z0-9_]+\.yaml)", combined):
+        for match in re.findall(
+            r"(?:scripts/[A-Za-z0-9_]+\.py|configs/[A-Za-z0-9_]+\.yaml)", combined
+        ):
             self.assertTrue(
                 (REPO_ROOT / match).is_file(),
                 msg=f"{IE_E2E_NOTEBOOK.name} references non-existent file: {match}",

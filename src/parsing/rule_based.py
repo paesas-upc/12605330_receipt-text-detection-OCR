@@ -82,9 +82,7 @@ _PRICE_TOKEN_RE = re.compile(
 _LEADING_QTY_RE = re.compile(
     r"^\s*(\d+(?:[.,]\d+)?)\s*(?:[xX×*]|개|ea|EA|pcs|PCS|ud|UD)?\s*[xX×]\s+(.+)$"
 )
-_LEADING_COMPACT_QTY_RE = re.compile(
-    r"^\s*(\d+(?:[.,]\d+)?)[xX×]\s+(.+)$"
-)
+_LEADING_COMPACT_QTY_RE = re.compile(r"^\s*(\d+(?:[.,]\d+)?)[xX×]\s+(.+)$")
 
 _TRAILING_QTY_X_PRICE_RE = re.compile(
     rf"^(.+?)\s+(\d+(?:[.,]\d+)?)\s*[xX×]\s*({_PRICE_PATTERN})\s+({_PRICE_PATTERN})\s*$",
@@ -488,8 +486,7 @@ class RuleBasedReceiptParser(ReceiptParser):
             if _looks_like_valid_item_name(name) and price is not None and price > 0:
                 # Require a decimal, comma, currency symbol, or >= 100 to skip store/postal codes.
                 has_price_cue = bool(
-                    re.search(r"[.,₩€$£원]|EUR|KRW|USD", price_token, re.IGNORECASE)
-                    or price >= 100
+                    re.search(r"[.,₩€$£원]|EUR|KRW|USD", price_token, re.IGNORECASE) or price >= 100
                 )
                 if has_price_cue:
                     return ReceiptItem(

@@ -45,9 +45,9 @@ class _NumpyStubOCRModel:
         self._state: dict[str, np.ndarray] = {
             "backbone.conv1.weight": rng.standard_normal((8, 3, 3, 3)).astype(np.float32),
             "backbone.bn1.num_batches_tracked": np.array(seed, dtype=np.int64),
-            "sequence_head.encoder.layers.0.linear1.weight": rng.standard_normal((32, hidden_dim)).astype(
-                np.float32
-            ),
+            "sequence_head.encoder.layers.0.linear1.weight": rng.standard_normal(
+                (32, hidden_dim)
+            ).astype(np.float32),
             "classifier.weight": rng.standard_normal((vocab_size, hidden_dim)).astype(np.float32),
             "classifier.bias": rng.standard_normal((vocab_size,)).astype(np.float32),
         }
@@ -513,7 +513,9 @@ class TestFinetunePersonalCLIAndHelpers(unittest.TestCase):
             finetuned_predictions=ft_pred_rows,
         )
 
-        self.assertLess(payload["finetuned"]["overall"]["cer"], payload["zero_shot"]["overall"]["cer"])
+        self.assertLess(
+            payload["finetuned"]["overall"]["cer"], payload["zero_shot"]["overall"]["cer"]
+        )
         self.assertIsNotNone(payload["finetuned"]["digits_only"]["cer"])
         self.assertIsNotNone(payload["finetuned"]["latin_or_mixed"]["cer"])
 

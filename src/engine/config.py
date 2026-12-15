@@ -34,11 +34,7 @@ def _to_serializable(obj: Any) -> Any:
 def deep_merge(base: Mapping[str, Any], updates: Mapping[str, Any]) -> dict[str, Any]:
     merged: dict[str, Any] = copy.deepcopy(dict(base))
     for key, value in updates.items():
-        if (
-            isinstance(value, Mapping)
-            and key in merged
-            and isinstance(merged[key], dict)
-        ):
+        if isinstance(value, Mapping) and key in merged and isinstance(merged[key], dict):
             merged[key] = deep_merge(merged[key], value)
         else:
             merged[key] = copy.deepcopy(value)
@@ -85,9 +81,7 @@ def _apply_overrides(
 
     for item in overrides:
         if "=" not in item:
-            raise ValueError(
-                f"Override entry must have 'key=value' format, got {item!r}"
-            )
+            raise ValueError(f"Override entry must have 'key=value' format, got {item!r}")
         raw_key, raw_val = item.split("=", 1)
         key = raw_key.strip()
         if not key:

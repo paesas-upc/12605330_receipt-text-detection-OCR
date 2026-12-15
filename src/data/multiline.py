@@ -140,10 +140,7 @@ def split_multiline_crop(
         return None
 
     width = image.width
-    return [
-        (image.crop((0, y0, width, y1)), token)
-        for (y0, y1), token in zip(bands, tokens)
-    ]
+    return [(image.crop((0, y0, width, y1)), token) for (y0, y1), token in zip(bands, tokens)]
 
 
 def _resolve_image_path(image_path: str, data_root: Path | None) -> Path:

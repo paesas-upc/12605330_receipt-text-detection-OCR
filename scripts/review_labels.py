@@ -73,9 +73,7 @@ class ReviewStore:
                 elif isinstance(raw, list):
                     raw_records = raw
                 else:
-                    raise ValueError(
-                        f"Expected a JSON list of records in {self.manifest_path}."
-                    )
+                    raise ValueError(f"Expected a JSON list of records in {self.manifest_path}.")
                 self.records = [self._canonicalize_record(item) for item in raw_records]
             else:
                 self.records = self._bootstrap_from_directory()
@@ -128,9 +126,7 @@ class ReviewStore:
         for img_path in image_files:
             txt_path = img_path.with_suffix(".txt")
             draft_text = (
-                _normalize_text(txt_path.read_text(encoding="utf-8"))
-                if txt_path.is_file()
-                else ""
+                _normalize_text(txt_path.read_text(encoding="utf-8")) if txt_path.is_file() else ""
             )
             records.append(
                 {
@@ -156,9 +152,7 @@ class ReviewStore:
     def _validate_index(self, index: int) -> int:
         idx = int(index)
         if idx < 0 or idx >= len(self.records):
-            raise IndexError(
-                f"Record index {idx} out of range for {len(self.records)} records."
-            )
+            raise IndexError(f"Record index {idx} out of range for {len(self.records)} records.")
         return idx
 
     def get_records(self) -> list[dict[str, Any]]:
