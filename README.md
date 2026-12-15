@@ -1,6 +1,6 @@
 # FairShare: Splitting Trip Costs from Receipt Photos
 
-![CI](https://github.com/paesas-upc/12605330_receipt-text-detection-OCR/actions/workflows/ci.yml/badge.svg)
+[![CircleCI](https://dl.circleci.com/status-badge/img/gh/paesas-upc/12605330_receipt-text-detection-OCR/tree/main.svg?style=svg)](https://dl.circleci.com/status-badge/redirect/gh/paesas-upc/12605330_receipt-text-detection-OCR/tree/main)
 
 > **Applied Deep Learning: Assignment 1 (Initiate) & Assignment 2 (Hacking)**  
 > **Student:** Pau Escobar Asensio  

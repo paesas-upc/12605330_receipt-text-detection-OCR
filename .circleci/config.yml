@@ -1,0 +1,39 @@
+version: 2.1
+
+jobs:
+  lint-and-test:
+    docker:
+      - image: cimg/python:3.11
+    steps:
+      - checkout
+      - restore_cache:
+          keys:
+            - pip-v1-{{ checksum "requirements.txt" }}
+            - pip-v1-
+      - run:
+          name: Install dependencies (CPU PyTorch + project requirements)
+          command: |
+            python -m venv .venv
+            . .venv/bin/activate
+            python -m pip install --upgrade pip
+            pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision
+            pip install -r requirements.txt ruff
+      - save_cache:
+          key: pip-v1-{{ checksum "requirements.txt" }}
+          paths:
+            - .venv
+      - run:
+          name: Lint with Ruff
+          command: |
+            . .venv/bin/activate
+            ruff check src scripts tests
+      - run:
+          name: Run unit and 1-epoch CPU training tests
+          command: |
+            . .venv/bin/activate
+            python -m unittest discover -s tests -v
+
+workflows:
+  ci:
+    jobs:
+      - lint-and-test

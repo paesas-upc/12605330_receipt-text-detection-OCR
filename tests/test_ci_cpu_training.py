@@ -30,6 +30,7 @@ from src.models import TORCHVISION_AVAILABLE, build_model_from_config
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CI_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "ci.yml"
+CIRCLECI_CONFIG_PATH = REPO_ROOT / ".circleci" / "config.yml"
 BASE_CONFIG_PATH = REPO_ROOT / "configs" / "base.yaml"
 
 
@@ -130,6 +131,25 @@ class TestCIWorkflowConfig(unittest.TestCase):
 
         combined_run = "\n".join(str(step.get("run", "")) for step in steps)
         self.assertIn("https://download.pytorch.org/whl/cpu", combined_run)
+
+    def test_circleci_config_exists_and_is_valid_yaml(self) -> None:
+        self.assertTrue(
+            CIRCLECI_CONFIG_PATH.is_file(),
+            f"Expected CircleCI config at {CIRCLECI_CONFIG_PATH}",
+        )
+        cfg = yaml.safe_load(CIRCLECI_CONFIG_PATH.read_text(encoding="utf-8"))
+        self.assertIsInstance(cfg, dict)
+        self.assertEqual(str(cfg.get("version")), "2.1")
+        jobs = cfg.get("jobs", {})
+        self.assertIn("lint-and-test", jobs)
+        steps = jobs["lint-and-test"].get("steps", [])
+        combined_run = "\n".join(
+            str(s["run"].get("command", ""))
+            for s in steps
+            if isinstance(s, dict) and isinstance(s.get("run"), dict)
+        )
+        self.assertIn("ruff check src scripts tests", combined_run)
+        self.assertIn("python -m unittest discover -s tests -v", combined_run)
         self.assertIn("requirements.txt", combined_run)
         self.assertIn("ruff check src scripts tests", combined_run)
         self.assertIn("unittest discover", combined_run)
