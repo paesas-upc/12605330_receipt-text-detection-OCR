@@ -95,7 +95,7 @@ More module-level details are documented in [`src/README.md`](src/README.md). Be
 | **Error metric specified** | Primary: Character Error Rate (CER, lower is better). Secondary: Word Error Rate (WER), Exact Match (EM), parameter count, and training time. Optional IE extension: Precision, Recall, and Overall F1. |
 | **Target value** | `< 10%` Test CER on a strict, leak-free `receipt_disjoint` split, while improving on KORIE's `22.69%` Attention-BiGRU baseline. |
 | **Actually achieved (Core OCR)** | Round 2 (`--split-multiline`, `w=800`, 3 seeds `42, 123, 777` on `receipt_disjoint`):<br>• Baseline CNN-BiGRU (`13.69M` params): **`5.61% ± 0.15%` Test CER**, `16.50% ± 1.23%` WER, `87.19% ± 0.83%` EM.<br>• Proposed CNN-Transformer (`12.44M` params, `-9.1%`): **`5.55% ± 0.12%` Test CER**, `16.28% ± 0.44%` WER, `87.80% ± 0.43%` EM.<br>Cleaned `official` split (seed 42): BiGRU `5.69%` (`16.16%` WER, `87.53%` EM) / Transformer **`5.64%` Test CER** (`15.16%` WER, `87.53%` EM). |
-| **Actually achieved (Optional IE & E2E)** | KORIE IE Test (359 receipts): `RuleBasedReceiptParser` **`94.01%` F1** (`0.14 s`) vs. 4-bit `Qwen2.5-3B-Instruct` **`47.27%` F1** (`5,227.7 s`), compared to KORIE's published `25.0%` zero-shot F1 on 17 entities.<br>Full-photo E2E check (`IMG00632.png`): 61 text boxes detected with EasyOCR, recognized by the Transformer OCR model, and parsed into structured JSON with Qwen. |
+| **Actually achieved (Optional IE & E2E)** | KORIE IE Test (359 receipts, evaluated on ground-truth item text over the 4 item fields, since the CSV contains no header labels): `RuleBasedReceiptParser` **`94.01%` F1** (`0.14 s`) vs. 4-bit `Qwen2.5-3B-Instruct` **`47.27%` F1** (`5,227.7 s`), compared to KORIE's published `25.0%` zero-shot F1 across all 17 entity types.<br>Full-photo E2E check (`IMG00632.png`): 61 text boxes detected with EasyOCR, recognized by the Transformer OCR model, and parsed into structured JSON with Qwen. |
 
 ### Iterative improvements (Round 1 to Round 2)
 
@@ -130,12 +130,12 @@ On `receipt_disjoint` in Round 2, per-field CER was lowest on numeric and struct
 
 ### Optional structured extraction and end-to-end verification
 
-I evaluated two post-OCR parsers on the 359 receipts in the KORIE IE test split: a deterministic rule-based parser and a 4-bit quantized `Qwen2.5-3B-Instruct` model.
+I evaluated two post-OCR parsers on the 359 receipts in the KORIE IE test split: a deterministic rule-based parser and a 4-bit quantized `Qwen2.5-3B-Instruct` model. Because that IE test CSV provides ground-truth item strings without receipt header annotations, these local F1 scores measure parsing from ground-truth item text over the 4 item fields (`item_name`, `item_quantity`, `item_unit_price`, `item_total_price`), whereas KORIE's published `25.00%` baseline spans all 17 entity types.
 
 | Method (359 KORIE IE Test Receipts) | Overall F1 ↑ | Runtime | Notes |
 |---|---:|---:|---|
-| `RuleBasedReceiptParser` (deterministic) | **94.01%** | `0.14 s` | Fast CPU baseline over receipt fields |
-| `Qwen2.5-3B-Instruct` (4-bit NF4, zero-shot) | **47.27%** | `5,227.7 s` | Local 4-bit LLM structured JSON parser |
+| `RuleBasedReceiptParser` (deterministic) | **94.01%** | `0.14 s` | Fast CPU baseline over 4 item fields (ground-truth item text; no header labels in CSV) |
+| `Qwen2.5-3B-Instruct` (4-bit NF4, zero-shot) | **47.27%** | `5,227.7 s` | Local 4-bit LLM structured JSON parser over 4 item fields (ground-truth item text) |
 | *KORIE Published (`Qwen2.5-3B-Instruct`, zero-shot)* | *25.00%* | — | *Reported across all 17 KORIE entity types* |
 
 I also ran the full end-to-end pipeline on raw receipt photos (both KORIE `IMG00632.png` with `61` detected boxes and a personal European receipt `IMG20261214184004`), connecting EasyOCR text detection, the CNN-Transformer recognizer, and `Qwen2.5-3B-Instruct` to produce structured receipt JSON.
@@ -192,6 +192,8 @@ python scripts/train.py \
   --config configs/base.yaml \
   --data-dir data/korie \
   --split-mode receipt_disjoint \
+  --split-manifest data/splits/receipt_disjoint_splits.json \
+  --vocab-path data/splits/receipt_disjoint_vocab.json \
   --seed 42 \
   --output-dir runs/bigru_seed42
 
@@ -200,6 +202,8 @@ python scripts/train.py \
   --config configs/transformer.yaml \
   --data-dir data/korie \
   --split-mode receipt_disjoint \
+  --split-manifest data/splits/receipt_disjoint_splits.json \
+  --vocab-path data/splits/receipt_disjoint_vocab.json \
   --seed 42 \
   --output-dir runs/transformer_seed42
 
@@ -209,15 +213,22 @@ python scripts/evaluate.py \
   --checkpoint runs/transformer_seed42/checkpoints/best.pt \
   --data-dir data/korie \
   --split-mode receipt_disjoint \
+  --split-manifest data/splits/receipt_disjoint_splits.json \
   --split test \
   --decode-strategy greedy
 ```
 
 ### 4. Structured extraction and end-to-end inference
 
+Running EasyOCR detection and the local 4-bit Qwen parser requires the optional inference packages:
+
 ```bash
-python scripts/eval_ie.py --ie-dir data/korie/IE --parser rule_based
-python scripts/eval_ie.py --ie-dir data/korie/IE --parser qwen
+pip install easyocr transformers accelerate bitsandbytes
+```
+
+```bash
+python scripts/eval_ie.py --ie-dir data/korie/ie_test --parser rule_based
+python scripts/eval_ie.py --ie-dir data/korie/ie_test --parser qwen
 
 python scripts/predict_receipt.py \
   --image path/to/receipt.png \
