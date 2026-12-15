@@ -12,6 +12,8 @@
 
 ## Assignment 2: Implementation and results
 
+Because large binary files are excluded from Git, the datasets (`data/korie/`, `data/personal_crops_reviewed.zip`), trained checkpoints (`runs/`), logs, and full-pipeline outputs are available in this [shared Google Drive folder](https://drive.google.com/drive/folders/1UGaYw2pw7l_-3CqpwiGBaQK9C1VEdt_i).
+
 ### Objectives and outcomes
 
 | Rubric Item | Details |
@@ -48,6 +50,10 @@ With these changes, I ran Round 2 across 3 random seeds on `receipt_disjoint` an
 
 On `receipt_disjoint` in Round 2, per-field CER was lowest on numeric and structured fields: `Total` (`0.75%–1.13%`), `Subtotal` (`0.00%–0.97%`), `Item_Quantity` (`1.38%–2.76%`), `Item_Unit_Price` (`3.17%–3.92%`), and `split_from_multiline` (`1.57%–2.46%`).
 
+![Round 1 training curves (raw crops, max width 384)](docs/images/training_curves_round1.png)
+
+![Round 2 multi-seed training curves (split multi-line crops, max width 800)](docs/images/training_curves_round2.png)
+
 ### Optional structured extraction and end-to-end verification
 
 I evaluated two post-OCR parsers on the 359 receipts in the KORIE IE test split: a deterministic rule-based parser and a 4-bit quantized `Qwen2.5-3B-Instruct` model.
@@ -58,7 +64,11 @@ I evaluated two post-OCR parsers on the 359 receipts in the KORIE IE test split:
 | `Qwen2.5-3B-Instruct` (4-bit NF4, zero-shot) | **47.27%** | `5,227.7 s` | Local 4-bit LLM structured JSON parser |
 | *KORIE Published (`Qwen2.5-3B-Instruct`, zero-shot)* | *25.00%* | — | *Reported across all 17 KORIE entity types* |
 
-I also ran the full end-to-end pipeline on a raw receipt photo (`IMG00632.png`), connecting EasyOCR text detection (`61` boxes), the CNN-Transformer recognizer, and `Qwen2.5-3B-Instruct` to produce structured receipt JSON.
+I also ran the full end-to-end pipeline on raw receipt photos (both KORIE `IMG00632.png` with `61` detected boxes and a personal European receipt `IMG20261214184004`), connecting EasyOCR text detection, the CNN-Transformer recognizer, and `Qwen2.5-3B-Instruct` to produce structured receipt JSON.
+
+| KORIE receipt (`IMG00632`) | Personal European receipt (`IMG20261214184004`) |
+|---|---|
+| ![EasyOCR detection boxes on KORIE receipt IMG00632](docs/images/IMG00632_boxes.jpg) | ![EasyOCR detection boxes on personal European receipt IMG20261214184004](docs/images/IMG20261214184004_boxes.jpg) |
 
 ### Optional personal European receipts (transfer learning)
 
@@ -71,6 +81,8 @@ To check how well the Korean OCR model transfers to European receipts, I collect
 | **`latin_or_mixed`** (`242`) | 65.60% | **14.22%** (`-51.38 pp`) | 2.48% → **50.41%** |
 
 WER also dropped from `91.45%` to `42.49%`, and the fine-tuned model learned to read German and Austrian receipt lines such as `"VOLLER LEBEN"`, `"1150 WIEN"`, `"ATU 15255907"`, and `"Zeit: 09:06"` from 13 training receipts.
+
+![Personal European receipts fine-tuning curves](docs/images/personal_finetune_curves.png)
 
 ---
 
@@ -103,7 +115,7 @@ pip install -r requirements.txt
 python -m unittest discover -s tests -v
 ```
 
-The unit tests run on CPU without needing the KORIE dataset. Both `data/korie/` and trained checkpoints (`runs/`, `*.pt`) are excluded from Git; download KORIE from the [KORIE repository](https://github.com/MahmoudSalah/KORIE) into `data/korie/`.
+The unit tests run on CPU without needing the KORIE dataset. Large binary files (`data/korie/`, `data/personal_crops_reviewed.zip`, trained checkpoints in `runs/`, logs, and full-pipeline outputs) are excluded from Git and available in the [shared Google Drive folder](https://drive.google.com/drive/folders/1UGaYw2pw7l_-3CqpwiGBaQK9C1VEdt_i); alternatively, KORIE can be downloaded from the [KORIE repository](https://github.com/MahmoudSalah/KORIE) into `data/korie/`.
 
 ### 2. Data inspection and split preparation
 
