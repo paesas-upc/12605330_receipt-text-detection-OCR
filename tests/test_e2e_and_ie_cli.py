@@ -297,12 +297,12 @@ class TestIEAndE2EColabNotebook(unittest.TestCase):
         combined = "\n".join(all_sources)
 
         self.assertIn(KORIE_IE_TEST_FILE_ID, combined)
+        self.assertIn("data/korie/Samples/IMG00632.png", combined)
         for ref in (
             "requirements.txt",
             "scripts/eval_ie.py",
             "scripts/predict_receipt.py",
             "configs/transformer.yaml",
-            "data/korie/Samples/IMG00632.png",
         ):
             self.assertIn(ref, combined, msg=f"Notebook missing reference to {ref}")
             self.assertTrue(
