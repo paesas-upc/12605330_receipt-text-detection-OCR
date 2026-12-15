@@ -69,20 +69,18 @@ More module-level details are documented in [`src/README.md`](src/README.md). Be
 
 ## Repository Structure
 
+Each main directory includes its own `README.md` with file-level documentation:
+
 | Path | Purpose |
 |---|---|
-| [`src/`](src/README.md) | Core library (module notes and data flow in [`src/README.md`](src/README.md)). |
-| `src/data/` | Dataset inspection (`korie_inspect.py`), NFC CTC vocabulary (`vocab.py`), official & `receipt_disjoint` splits (`splits.py`), projection-profile multi-line splitter (`multiline.py`), aspect-ratio resize & receipt augmentations (`transforms.py`), and DataLoader/CTC collation (`dataset.py`). |
-| `src/models/` | Modified `ResNet18OCRBackbone` (`backbone.py`), `BiGRUSequenceHead` / `OCRModel` (`crnn.py`), Pre-LN `TransformerSequenceHead` (`transformer.py`), and vocabulary-expansion weight transfer (`transfer.py`). |
-| `src/engine/` | YAML config loading (`config.py`), JSON/CSV logging (`logger.py`), Drive-safe atomic checkpoints (`checkpoint.py`), and `Trainer` with cosine warmup, AMP, differential backbone LR, and CTC feasibility tracking (`trainer.py`). |
-| `src/evaluation/` | Greedy and CTC prefix beam search decoders (`decoder.py`), plus normalized CER/WER/Exact Match and per-subset breakdowns (`metrics.py`). |
-| `src/inference/` | Off-the-shelf text detector wrappers (`EasyOCR`, `PaddleOCR`, projection fallback in `detector.py`) and batched E2E receipt predictor with horizontal row merging (`recognizer.py`). |
-| `src/parsing/` | Canonical receipt schema (`schema.py`), `RuleBasedReceiptParser` with Korean and European/Austrian rules (`rule_based.py`), 4-bit `Qwen2.5-3B-Instruct` parser (`llm_parser.py`), and KORIE IE F1 evaluator (`ie_eval.py`). |
-| `scripts/` | CLI entry points for inspection, split prep, training, evaluation, multi-run comparison, E2E prediction, IE evaluation, personal auto-labeling, browser label review, and transfer fine-tuning. |
-| `configs/` | Experiment configs: `base.yaml` (BiGRU), `transformer.yaml` (Transformer), and `personal_finetune.yaml` (European transfer learning). |
-| `notebooks/` | End-to-end Google Colab workflows for training, evaluation, IE/E2E inference, personal fine-tuning, and full-pipeline comparison. |
-| `tests/` | Automated unit test suite (`209` tests total, including CI workflow checks and 1-epoch CPU training smoke tests for both architectures). |
+| [`src/`](src/README.md) | Core library: data/splits/preprocessing, ResNet-18 + BiGRU/Transformer OCR models, training engine, CTC decoding/metrics, text detection wrappers, and structured receipt parsing (details in [`src/README.md`](src/README.md)). |
+| [`scripts/`](scripts/README.md) | CLI entry points for KORIE inspection, split prep, training, evaluation, run comparison, IE benchmarking, full-photo inference, and personal receipt fine-tuning (details in [`scripts/README.md`](scripts/README.md)). |
+| [`configs/`](configs/README.md) | YAML experiment configs for the BiGRU baseline (`base.yaml`), proposed Transformer (`transformer.yaml`), and European transfer run (`personal_finetune.yaml`) (details in [`configs/README.md`](configs/README.md)). |
+| [`notebooks/`](notebooks/README.md) | Five Google Colab workflows for training, multi-seed evaluation, IE/E2E inference, personal fine-tuning, and full-pipeline analysis with saved outputs (details in [`notebooks/README.md`](notebooks/README.md)). |
+| [`tests/`](tests/README.md) | Automated unit and integration test suite (`209` tests total, including 1-epoch CPU training smoke tests for both models; details in [`tests/README.md`](tests/README.md)). |
+| [`reports/`](reports/korie_inspect.json) | Saved KORIE dataset inspection summary (`korie_inspect.json`). |
 | `docs/images/` | Compressed training curves and E2E detection box visualizations embedded in this README. |
+| [`.circleci/`](.circleci/config.yml) | Continuous integration pipeline running `ruff check src scripts tests` and the full 209-test suite on CPU on every push. |
 
 ---
 
