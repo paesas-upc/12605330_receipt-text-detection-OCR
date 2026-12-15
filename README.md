@@ -17,7 +17,7 @@ When traveling in a group, apps like Tricount divide a receipt total equally, ev
 For **Assignment 2**, I built, debugged, and evaluated the full machine learning and inference backend across three parts:
 
 1. **Core OCR Recognizer on KORIE:** I implemented a reproducible CNN-BiGRU-CTC baseline and a proposed CNN-Transformer-CTC recognizer sharing the same modified ResNet-18 visual backbone. After diagnosing receipt-level split leakage, multi-line column crops (`10.8%`), horizontal squashing, and overfitting in Round 1, I added leak-free `receipt_disjoint` splits, horizontal projection-profile line splitting, wider `max_image_width=800` preprocessing, and stronger regularization, cutting Test CER from `19.90%` to **`5.55% ± 0.12%`**.
-2. **End-to-End Receipt Pipeline & Structured Extraction:** To run on raw full-page receipt photos rather than pre-cut crops, I integrated a fixed EasyOCR text detector wrapper, row-based box merging, and two post-OCR parsers—a deterministic rule-based parser and a 4-bit quantized `Qwen2.5-3B-Instruct` parser—evaluating both quantitatively on the 359-receipt KORIE IE test split and qualitatively end to end.
+2. **End-to-End Receipt Pipeline & Structured Extraction:** To run on raw full-page receipt photos rather than pre-cut crops, I integrated a fixed EasyOCR text detector wrapper, row-based box merging, and two post-OCR parsers (a deterministic rule-based parser and a 4-bit quantized `Qwen2.5-3B-Instruct` parser), evaluating both quantitatively on the 359-receipt KORIE IE test split and qualitatively end to end.
 3. **Cross-Script Transfer Learning on Personal European Receipts:** Because KORIE consists of Korean retail receipts while my target trips are in Europe, I collected 21 Austrian, German, and English receipts, pre-labeled and manually reviewed `1,537` line crops (`scripts/review_labels.py`), and fine-tuned the KORIE Transformer using weight-preserving vocabulary expansion (`284 -> 307` tokens), reducing unseen-receipt CER from `54.51%` (zero-shot) to **`13.05%`**.
 
 Because large binary files are excluded from Git, the datasets (`data/korie/`, `data/personal_crops_reviewed.zip`), trained checkpoints (`runs/`), logs, and full-pipeline outputs are stored in this [shared Google Drive folder](https://drive.google.com/drive/folders/1UGaYw2pw7l_-3CqpwiGBaQK9C1VEdt_i).
@@ -55,9 +55,9 @@ flowchart LR
     C --> T["Weight-Preserving Vocab Expansion (284 -> 307 European NFC tokens)"]
 ```
 
-### Why the Pipeline Is Designed This Way
+### Main Implementation Decisions
 
-For module-by-module design rationale across `data`, `models`, `engine`, `evaluation`, `inference`, and `parsing`, see [`src/README.md`](src/README.md). Below is a summary of the core architectural decisions:
+More module-level details are documented in [`src/README.md`](src/README.md). Below is a summary of the main engineering choices:
 
 - **Asymmetric `(2, 1)` ResNet-18 strides:** Standard ResNet-18 downsamples width by `32x`, which makes the visual sequence shorter than the target character count (`T < L`) on wide receipt lines and causes CTC alignment failure. Changing `layer2–layer4` horizontal strides to `1` keeps width resolution at `W // 4` while collapsing height `48 -> 1` and preserving all ImageNet `3x3`/`1x1` weights.
 - **Composed Unicode NFC Hangul without Jamo splitting:** Splitting Hangul into Jamo triples target length `L`, triggering CTC-infeasible crops on narrow price/word boxes. Keeping composed NFC syllables keeps `L <= T` and matches human character evaluation.
@@ -71,7 +71,7 @@ For module-by-module design rationale across `data`, `models`, `engine`, `evalua
 
 | Path | Purpose |
 |---|---|
-| [`src/`](src/README.md) | Core library (see [`src/README.md`](src/README.md) for detailed design rationale and data flow). |
+| [`src/`](src/README.md) | Core library (module notes and data flow in [`src/README.md`](src/README.md)). |
 | `src/data/` | Dataset inspection (`korie_inspect.py`), NFC CTC vocabulary (`vocab.py`), official & `receipt_disjoint` splits (`splits.py`), projection-profile multi-line splitter (`multiline.py`), aspect-ratio resize & receipt augmentations (`transforms.py`), and DataLoader/CTC collation (`dataset.py`). |
 | `src/models/` | Modified `ResNet18OCRBackbone` (`backbone.py`), `BiGRUSequenceHead` / `OCRModel` (`crnn.py`), Pre-LN `TransformerSequenceHead` (`transformer.py`), and vocabulary-expansion weight transfer (`transfer.py`). |
 | `src/engine/` | YAML config loading (`config.py`), JSON/CSV logging (`logger.py`), Drive-safe atomic checkpoints (`checkpoint.py`), and `Trainer` with cosine warmup, AMP, differential backbone LR, and CTC feasibility tracking (`trainer.py`). |
