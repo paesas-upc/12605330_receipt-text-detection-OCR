@@ -10,9 +10,83 @@
 
 ---
 
-## Assignment 2: Implementation and results
+## Overview: What FairShare Is & What I Built
 
-Because large binary files are excluded from Git, the datasets (`data/korie/`, `data/personal_crops_reviewed.zip`), trained checkpoints (`runs/`), logs, and full-pipeline outputs are available in this [shared Google Drive folder](https://drive.google.com/drive/folders/1UGaYw2pw7l_-3CqpwiGBaQK9C1VEdt_i).
+When traveling in a group, apps like Tricount divide a receipt total equally, even though people rarely share every item. FairShare is a receipt-reading prototype designed to recognize line items, quantities, and prices from a shopping receipt photo so costs can later be split item by item in a small web app (Assignment 3).
+
+For **Assignment 2**, I built, debugged, and evaluated the full machine learning and inference backend across three parts:
+
+1. **Core OCR Recognizer on KORIE:** I implemented a reproducible CNN-BiGRU-CTC baseline and a proposed CNN-Transformer-CTC recognizer sharing the same modified ResNet-18 visual backbone. After diagnosing receipt-level split leakage, multi-line column crops (`10.8%`), horizontal squashing, and overfitting in Round 1, I added leak-free `receipt_disjoint` splits, horizontal projection-profile line splitting, wider `max_image_width=800` preprocessing, and stronger regularization, cutting Test CER from `19.90%` to **`5.55% ± 0.12%`**.
+2. **End-to-End Receipt Pipeline & Structured Extraction:** To run on raw full-page receipt photos rather than pre-cut crops, I integrated a fixed EasyOCR text detector wrapper, row-based box merging, and two post-OCR parsers—a deterministic rule-based parser and a 4-bit quantized `Qwen2.5-3B-Instruct` parser—evaluating both quantitatively on the 359-receipt KORIE IE test split and qualitatively end to end.
+3. **Cross-Script Transfer Learning on Personal European Receipts:** Because KORIE consists of Korean retail receipts while my target trips are in Europe, I collected 21 Austrian, German, and English receipts, pre-labeled and manually reviewed `1,537` line crops (`scripts/review_labels.py`), and fine-tuned the KORIE Transformer using weight-preserving vocabulary expansion (`284 -> 307` tokens), reducing unseen-receipt CER from `54.51%` (zero-shot) to **`13.05%`**.
+
+Because large binary files are excluded from Git, the datasets (`data/korie/`, `data/personal_crops_reviewed.zip`), trained checkpoints (`runs/`), logs, and full-pipeline outputs are stored in this [shared Google Drive folder](https://drive.google.com/drive/folders/1UGaYw2pw7l_-3CqpwiGBaQK9C1VEdt_i).
+
+---
+
+## Architecture & Key Design Decisions
+
+### End-to-End Pipeline
+
+```mermaid
+flowchart LR
+    A["Receipt Photo (JPG/PNG)"] --> B["Text Detector (EasyOCR / KORIE Crops)"]
+    B --> C["Multi-Line Splitter (Horizontal Projection Profile)"]
+    C --> D["Preprocessing (Resize H=48, max W=800 + Augment)"]
+    D --> E["CNN Backbone (ResNet-18 Feature Sequence)"]
+    E --> F1["Baseline: 2-Layer BiGRU (13.69M)"]
+    E --> F2["Proposed: Transformer Encoder (12.44M)"]
+    F1 --> G["CTC Head (Greedy / Beam Decode)"]
+    F2 --> G
+    G --> H["Structured Parser (Rule-Based or 4-bit Qwen2.5-3B)"]
+    H --> I["Structured Receipt JSON (Items, Qty, Prices, Total)"]
+```
+
+### Recognizer & Vocabulary-Expansion Transfer Architecture
+
+```mermaid
+flowchart LR
+    X["Input Line Crop (B, 3, 48, W)"] --> R["ResNet-18 Backbone (layer2-4 stride 2,1 -> W/4)"]
+    R --> S["Visual Sequence (T=W/4, B, 512)"]
+    S --> H1["Baseline Head: 2-Layer BiGRU (13.69M total)"]
+    S --> H2["Proposed Head: Linear 512->256 + Sinusoidal PE + 2-Layer Pre-LN Transformer (12.44M total)"]
+    H1 --> C["CTC Linear Head (284 KORIE NFC tokens)"]
+    H2 --> C
+    C --> T["Weight-Preserving Vocab Expansion (284 -> 307 European NFC tokens)"]
+```
+
+### Why the Pipeline Is Designed This Way
+
+For module-by-module design rationale across `data`, `models`, `engine`, `evaluation`, `inference`, and `parsing`, see [`src/README.md`](src/README.md). Below is a summary of the core architectural decisions:
+
+- **Asymmetric `(2, 1)` ResNet-18 strides:** Standard ResNet-18 downsamples width by `32x`, which makes the visual sequence shorter than the target character count (`T < L`) on wide receipt lines and causes CTC alignment failure. Changing `layer2–layer4` horizontal strides to `1` keeps width resolution at `W // 4` while collapsing height `48 -> 1` and preserving all ImageNet `3x3`/`1x1` weights.
+- **Composed Unicode NFC Hangul without Jamo splitting:** Splitting Hangul into Jamo triples target length `L`, triggering CTC-infeasible crops on narrow price/word boxes. Keeping composed NFC syllables keeps `L <= T` and matches human character evaluation.
+- **Strict `receipt_disjoint` splitting & multi-line splitting:** KORIE's official split shares `638/674` receipts across train and test, and `10.8%` of crops stack multiple vertical lines that 1D CTC cannot align. Grouping splits by receipt ID and splitting vertical column crops via horizontal ink projection fixes both issues cleanly.
+- **Pre-LN Transformer with padding masks & `0.1x` backbone LR:** Using `norm_first=True` with explicit `src_key_padding_mask` prevents white right-padding columns from polluting self-attention and stabilizes small-dataset CTC training, while scaling the pretrained ResNet-18 LR by `0.1x` prevents catastrophic forgetting.
+- **Weight-preserving vocabulary expansion:** Appending new European characters after KORIE's `284` base tokens and copying classifier weights by token string transfers digit, punctuation, and Latin representations directly to German/English receipts.
+
+---
+
+## Repository Structure
+
+| Path | Purpose |
+|---|---|
+| [`src/`](src/README.md) | Core library (see [`src/README.md`](src/README.md) for detailed design rationale and data flow). |
+| `src/data/` | Dataset inspection (`korie_inspect.py`), NFC CTC vocabulary (`vocab.py`), official & `receipt_disjoint` splits (`splits.py`), projection-profile multi-line splitter (`multiline.py`), aspect-ratio resize & receipt augmentations (`transforms.py`), and DataLoader/CTC collation (`dataset.py`). |
+| `src/models/` | Modified `ResNet18OCRBackbone` (`backbone.py`), `BiGRUSequenceHead` / `OCRModel` (`crnn.py`), Pre-LN `TransformerSequenceHead` (`transformer.py`), and vocabulary-expansion weight transfer (`transfer.py`). |
+| `src/engine/` | YAML config loading (`config.py`), JSON/CSV logging (`logger.py`), Drive-safe atomic checkpoints (`checkpoint.py`), and `Trainer` with cosine warmup, AMP, differential backbone LR, and CTC feasibility tracking (`trainer.py`). |
+| `src/evaluation/` | Greedy and CTC prefix beam search decoders (`decoder.py`), plus normalized CER/WER/Exact Match and per-subset breakdowns (`metrics.py`). |
+| `src/inference/` | Off-the-shelf text detector wrappers (`EasyOCR`, `PaddleOCR`, projection fallback in `detector.py`) and batched E2E receipt predictor with horizontal row merging (`recognizer.py`). |
+| `src/parsing/` | Canonical receipt schema (`schema.py`), `RuleBasedReceiptParser` with Korean and European/Austrian rules (`rule_based.py`), 4-bit `Qwen2.5-3B-Instruct` parser (`llm_parser.py`), and KORIE IE F1 evaluator (`ie_eval.py`). |
+| `scripts/` | CLI entry points for inspection, split prep, training, evaluation, multi-run comparison, E2E prediction, IE evaluation, personal auto-labeling, browser label review, and transfer fine-tuning. |
+| `configs/` | Experiment configs: `base.yaml` (BiGRU), `transformer.yaml` (Transformer), and `personal_finetune.yaml` (European transfer learning). |
+| `notebooks/` | End-to-end Google Colab workflows for training, evaluation, IE/E2E inference, personal fine-tuning, and full-pipeline comparison. |
+| `tests/` | Automated unit test suite (`209` tests total, including CI workflow checks and 1-epoch CPU training smoke tests for both architectures). |
+| `docs/images/` | Compressed training curves and E2E detection box visualizations embedded in this README. |
+
+---
+
+## Assignment 2: Objectives, Iterative Improvements & Results
 
 ### Objectives and outcomes
 
@@ -20,7 +94,7 @@ Because large binary files are excluded from Git, the datasets (`data/korie/`, `
 |---|---|
 | **Error metric specified** | Primary: Character Error Rate (CER, lower is better). Secondary: Word Error Rate (WER), Exact Match (EM), parameter count, and training time. Optional IE extension: Precision, Recall, and Overall F1. |
 | **Target value** | `< 10%` Test CER on a strict, leak-free `receipt_disjoint` split, while improving on KORIE's `22.69%` Attention-BiGRU baseline. |
-| **Actually achieved (Core OCR)** | Round 2 (`--split-multiline`, `w=800`, 3 seeds `42, 123, 777` on `receipt_disjoint`):<br>• Baseline CNN-BiGRU (`13.69M` params): **`5.61% ± 0.15%` Test CER**, `16.50% ± 1.23%` WER, `87.19% ± 0.83%` EM.<br>• Proposed CNN-Transformer (`12.44M` params, `-9.1%`): **`5.55% ± 0.12%` Test CER**, `16.28% ± 0.44%` WER, `87.80% ± 0.43%` EM.<br>Cleaned `official` split (seed 42): BiGRU `5.69%` / Transformer **`5.64%` Test CER** (`15.16%` WER). |
+| **Actually achieved (Core OCR)** | Round 2 (`--split-multiline`, `w=800`, 3 seeds `42, 123, 777` on `receipt_disjoint`):<br>• Baseline CNN-BiGRU (`13.69M` params): **`5.61% ± 0.15%` Test CER**, `16.50% ± 1.23%` WER, `87.19% ± 0.83%` EM.<br>• Proposed CNN-Transformer (`12.44M` params, `-9.1%`): **`5.55% ± 0.12%` Test CER**, `16.28% ± 0.44%` WER, `87.80% ± 0.43%` EM.<br>Cleaned `official` split (seed 42): BiGRU `5.69%` (`16.16%` WER, `87.53%` EM) / Transformer **`5.64%` Test CER** (`15.16%` WER, `87.53%` EM). |
 | **Actually achieved (Optional IE & E2E)** | KORIE IE Test (359 receipts): `RuleBasedReceiptParser` **`94.01%` F1** (`0.14 s`) vs. 4-bit `Qwen2.5-3B-Instruct` **`47.27%` F1** (`5,227.7 s`), compared to KORIE's published `25.0%` zero-shot F1 on 17 entities.<br>Full-photo E2E check (`IMG00632.png`): 61 text boxes detected with EasyOCR, recognized by the Transformer OCR model, and parsed into structured JSON with Qwen. |
 
 ### Iterative improvements (Round 1 to Round 2)
@@ -86,27 +160,9 @@ WER also dropped from `91.45%` to `42.49%`, and the fine-tuned model learned to 
 
 ---
 
-## Architecture
-
-```mermaid
-flowchart LR
-    A["Receipt Photo (JPG/PNG)"] --> B["Text Detector (EasyOCR / KORIE Crops)"]
-    B --> C["Multi-Line Splitter (Horizontal Projection Profile)"]
-    C --> D["Preprocessing (Resize H=48, max W=800 + Augment)"]
-    D --> E["CNN Backbone (ResNet-18 Feature Sequence)"]
-    E --> F1["Baseline: 2-Layer BiGRU (13.69M)"]
-    E --> F2["Proposed: Transformer Encoder (12.44M)"]
-    F1 --> G["CTC Head (Greedy / Beam Decode)"]
-    F2 --> G
-    G --> H["Structured Parser (Rule-Based or 4-bit Qwen2.5-3B)"]
-    H --> I["Structured Receipt JSON (Items, Qty, Prices, Total)"]
-```
-
----
-
 ## Quickstart
 
-### 1. Setup
+### 1. Setup & automated tests
 
 Requires Python 3.10+.
 
@@ -115,7 +171,7 @@ pip install -r requirements.txt
 python -m unittest discover -s tests -v
 ```
 
-The unit tests run on CPU without needing the KORIE dataset. Large binary files (`data/korie/`, `data/personal_crops_reviewed.zip`, trained checkpoints in `runs/`, logs, and full-pipeline outputs) are excluded from Git and available in the [shared Google Drive folder](https://drive.google.com/drive/folders/1UGaYw2pw7l_-3CqpwiGBaQK9C1VEdt_i); alternatively, KORIE can be downloaded from the [KORIE repository](https://github.com/MahmoudSalah/KORIE) into `data/korie/`.
+CircleCI automatically runs `ruff check src scripts tests` and the full 209-test suite on CPU (including the bonus 1-epoch CPU training tests for both CNN-BiGRU and CNN-Transformer in `tests/test_ci_cpu_training.py`) on every push. Large binary files (`data/korie/`, `data/personal_crops_reviewed.zip`, trained checkpoints in `runs/`, logs, and full-pipeline outputs) are excluded from Git and available in the [shared Google Drive folder](https://drive.google.com/drive/folders/1UGaYw2pw7l_-3CqpwiGBaQK9C1VEdt_i); alternatively, KORIE can be downloaded from the [KORIE repository](https://github.com/MahmoudSalah/KORIE) into `data/korie/`.
 
 ### 2. Data inspection and split preparation
 
@@ -183,86 +239,6 @@ python scripts/predict_receipt.py \
 
 ---
 
-## Project Proposal Context (Assignment 1)
-
-### Project summary
-
-I am an Erasmus student, and I often travel around Europe on weekends with people from my student residence. We use Tricount to keep track of shared costs. At the moment, we can enter the total price and split it among everyone, but this doesn't account for who bought or used each item. Someone who bought only a few things can end up paying the same as someone who bought much more.
-
-For this project, I want to build a receipt-reading prototype that can recognize the text on a shopping receipt, especially the item names, quantities, units, and prices. The computer vision component will be the main contribution: I will implement and adapt a deep learning OCR method, then evaluate its performance on a public receipt dataset. If the OCR output is reliable enough, a later stage can organize the recognized text into item rows. Users will review the rows and assign items, or parts of items, to people in the group. The app will calculate each person's share from those assignments instead of dividing the receipt total equally. The model cannot know who consumed a product, so participants will make those assignments themselves.
-
-My main goal is to develop and evaluate a computer vision method for OCR on receipt images. As a secondary extension, if time and computing resources allow, I will use a small language model to turn the recognized text into structured item information. I will also try to improve a recently published OCR result on KORIE, but beating it is an experiment rather than a guaranteed outcome. If time allows, I would like to test the finished system on a small set of my own receipt photos.
-
-### Topic and project type
-
-- **Topic:** Computer vision and deep learning for text detection and OCR on receipts.
-- **Main project type:** Bring your own method. I will implement and adapt an OCR neural network for receipt text, and evaluate it on an existing public dataset.
-- **Secondary objective:** Try to improve a recently published OCR baseline on the same dataset, using a comparable test split and evaluation protocol.
-- **Optional extension:** Convert recognized text into structured item rows with a small language model, then connect the result to a cost-splitting demo.
-- **Optional test set:** Test the pipeline on a small, separately collected set of receipt photos.
-
-The main research work is the OCR method and its evaluation. Structured extraction, language-model fine-tuning, and the application are extensions that make the project more complete if time permits.
-
-### Dataset
-
-#### Primary dataset: KORIE
-
-I use [KORIE](https://github.com/MahmoudSalah/KORIE), a public Korean retail receipt dataset introduced in 2026. It contains receipt images, OCR text crops and transcriptions, and structured annotations for receipt fields and item lines. The paper describes receipt-level training, validation, and test splits, which helps keep different crops or lines from the same receipt out of more than one split.
-
-The dataset is relatively small: the paper reports 748 receipts, while the repository README reports 774. The data are provided via external download links, so I first confirmed I can access the required files and that they match the paper's annotation format. KORIE receipts are Korean, not European, and the dataset is limited in size. It is suitable for developing and evaluating receipt OCR, but results on it will not prove that the model works equally well on other European receipts.
-
-The authors report the following baselines:
-
-| Task | Reported baseline | Result |
-|---|---|---:|
-| Text detection | YOLOv11 | mAP@0.50: 0.888; mAP@0.50:0.95: 0.762 |
-| OCR recognition | PaddleOCR | CER: 15.84%; WER: 26.73% |
-| OCR recognition | Attention-based BiGRU | CER: 22.69%; WER: 44.47% |
-| Information extraction | Qwen2.5-3B-Instruct, zero-shot | Overall F1: 25% |
-
-OCR scores can depend on whether the recognizer receives ground-truth text crops or crops predicted by a detector. I report comparisons only when the crop source and test protocol are documented and sufficiently comparable. The main benchmark is OCR recognition, measured with character error rate (CER) and word error rate (WER). Text detection results provide context, but detector improvement is not the primary method contribution. The information-extraction score is included for context only; it is not the main target of this project.
-
-#### Fallback dataset: CORU / ReceiptSense
-
-If KORIE's image and label files had not been accessible, [CORU, also described as ReceiptSense](https://huggingface.co/datasets/abdoelsayed/CORU) was planned as a fallback. Since KORIE was verified and prepared successfully, CORU was not needed.
-
-#### Optional personal receipt photos
-
-If time allows, I will collect receipt photos from purchases made by me or friends who agree to contribute them. This small set would be used only as an exploratory check of how the model handles European receipts.
-
-### Proposed method and experiments
-
-The main experiment focuses on recognizing text from receipt image crops. I first establish a reproducible baseline using a compact OCR recognizer (CNN-BiGRU trained with CTC loss). I then implement a modified recognizer that replaces the recurrent head with a lightweight Transformer encoder over the CNN feature sequence before CTC decoding. This tests whether self-attention helps the model use context across a line of receipt text while keeping the network compact enough for free Colab or Kaggle GPU sessions.
-
-I use the OCR crops and transcriptions supplied with KORIE for the core recognizer comparison. For full receipt images, a fixed text detector (EasyOCR) locates text regions and passes crops to the recognizer. Keeping the detector fixed ensures the main comparison isolates the OCR method itself.
-
-As a secondary post-processing extension, a deterministic rule-based parser and a 4-bit quantized small language model (`Qwen2.5-3B-Instruct`) organize recognized text into structured item rows (names, quantities, prices, and totals). Fine-tuning the language model or metric-aware GRPO remains a stretch goal given compute constraints.
-
-#### Baselines and evaluation
-
-- **Primary baseline:** A computer-vision OCR recognizer (CNN-BiGRU-CTC) implemented for this project.
-- **Proposed method:** The same CNN backbone with a lightweight Transformer encoder over its visual feature sequence.
-- **Published comparison:** KORIE's reported OCR baselines, including PaddleOCR and its attention-based BiGRU, with explicit documentation of crop source and split preprocessing differences.
-- **Primary metric:** Character error rate (CER), where lower is better.
-- **Secondary metrics:** Word error rate (WER), exact match (EM), training time, and model parameter count.
-- **Evaluation protocol:** Keep the receipt-disjoint test set strictly separate from training and tuning. Select settings on train/val splits, and report final test results across 3 random seeds once the method is fixed.
-- **Optional extraction evaluation:** Evaluate structured fields separately via Precision, Recall, and F1 on KORIE IE without replacing the core OCR evaluation.
-
-### Application to present the results
-
-For Assignment 3, I plan to build a small Streamlit application. A user will upload a receipt photo, review and correct the OCR text and item rows, and assign each item or quantity to one or more participants. The application will then calculate each person's share based on those assignments and display the receipt total so the group can verify that the split adds up.
-
-### Feasibility and risks
-
-- **Free GPU availability:** Colab and Kaggle GPU access and session lengths can vary. Compact OCR models, moderate image sizes, small batches, and saved checkpoints keep training manageable.
-- **KORIE access and version details:** Verified in Assignment 2, including diagnosis of official split receipt leakage and multi-line column crops.
-- **Language mismatch:** KORIE receipts are Korean, while my intended use is European trips. An optional personal receipt set may give an initial indication of this gap, though it will be too small for broad generalization claims.
-- **Fair OCR comparison:** OCR scores depend on crop quality and preprocessing, so all results record exact split, crop source, and preprocessing settings.
-- **Optional language-model compute:** Handled via 4-bit NF4 quantization for inference; full SFT/GRPO fine-tuning remains out of scope for free GPU tiers.
-- **Correct item assignment is a separate user decision:** A receipt does not reveal who consumed an item, so the application asks users to assign items interactively.
-
----
-
 ## Work breakdown and time estimates
 
 | Work package | Planned tasks | Estimate | Actual |
@@ -277,6 +253,36 @@ For Assignment 3, I plan to build a small Streamlit application. A user will upl
 | **Final report** | Describe related work, the dataset, method, evaluation, results, limitations, and compute use. | 8 h | Pending (Assignment 3) |
 | **Presentation** | Prepare slides, select examples, explain the results and limitations, and rehearse. | 4 h | Pending (Assignment 3) |
 | **Total (core + optional)** | Core tasks (`49 h` actual) plus optional structured extraction and personal test set (`12 h` actual). | **55 h (+9 h)** | **61 h** |
+
+---
+
+## Project Proposal Context (Assignment 1)
+
+### Motivation and scope
+
+As an Erasmus student traveling around Europe with people from my student residence, splitting shared shopping receipts equally in Tricount is often unfair when group members buy very different items. FairShare addresses this by reading item names, quantities, and prices from receipt photos so users can review rows and assign items per person in the Assignment 3 Streamlit interface.
+
+- **Topic:** Computer vision and deep learning for text detection and OCR on receipts.
+- **Main project type:** Bring your own method (CNN-BiGRU vs. CNN-Transformer CTC OCR on KORIE).
+- **Secondary objective:** Beat KORIE's published `22.69%` Attention-BiGRU baseline under a documented, leak-free split protocol.
+- **Optional extensions:** Rule-based and 4-bit `Qwen2.5-3B-Instruct` structured extraction, plus transfer learning on a personal set of 21 European receipts.
+
+### Dataset and published baselines
+
+I use [KORIE](https://github.com/MahmoudSalah/KORIE) (Kasem et al., 2026), a public Korean retail receipt dataset (`8,927` OCR crops across `674` unique receipts in the downloadable OCR archives, alongside IE annotations). [CORU / ReceiptSense](https://huggingface.co/datasets/abdoelsayed/CORU) was planned as a fallback if KORIE had not been accessible and was not needed.
+
+| Task | Reported baseline | Result |
+|---|---|---:|
+| Text detection | YOLOv11 | mAP@0.50: 0.888; mAP@0.50:0.95: 0.762 |
+| OCR recognition | PaddleOCR | CER: 15.84%; WER: 26.73% |
+| OCR recognition | Attention-based BiGRU | CER: 22.69%; WER: 44.47% |
+| Information extraction | Qwen2.5-3B-Instruct, zero-shot | Overall F1: 25% |
+
+### Feasibility and risks
+
+- **Free GPU availability:** Managed via compact models (`12.44M`–`13.69M` params), `40`-epoch cosine schedules, AMP, and atomic checkpoints on Google Drive.
+- **Language mismatch:** Addressed as an exploratory cross-script transfer experiment on 21 personal Austrian/German/English receipts.
+- **User item assignment:** Receipts do not record who consumed each product, so final item-to-person assignment remains an interactive user step for Assignment 3.
 
 ---
 
