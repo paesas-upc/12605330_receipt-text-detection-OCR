@@ -127,8 +127,7 @@ class TestPersonalFinetuneNotebook(unittest.TestCase):
                 msg=f"{NOTEBOOK_PATH.name} missing expected content: {expected_snippet}",
             )
 
-        # Phase 3 belongs in full_pipeline_analysis_colab.ipynb, not personal_finetune_colab.ipynb.
-        self.assertNotIn("Phase 3", combined)
+        # End-to-end receipt prediction lives in full_pipeline_analysis_colab.ipynb.
         self.assertNotIn("scripts/predict_receipt.py", combined)
 
         auto_args = auto_label_receipts.build_parser().parse_args(

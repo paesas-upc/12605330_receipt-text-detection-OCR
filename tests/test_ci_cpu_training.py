@@ -1,4 +1,4 @@
-"""CI workflow validation and Assignment 2 bonus 1-epoch CPU training tests."""
+"""CI workflow validation and 1-epoch CPU training smoke tests."""
 
 from __future__ import annotations
 
@@ -117,7 +117,7 @@ class TestCIWorkflowConfig(unittest.TestCase):
     TORCH_AVAILABLE and TORCHVISION_AVAILABLE,
     "PyTorch and torchvision are required for the 1-epoch CPU training test",
 )
-class TestOneEpochCPUTrainingBonus(unittest.TestCase):
+class TestOneEpochCPUTraining(unittest.TestCase):
     def _run_one_epoch_pipeline(self, sequence_head: str) -> None:
         set_seed(42, deterministic=True)
         with tempfile.TemporaryDirectory() as tmpdir:

@@ -60,7 +60,7 @@ def detect_horizontal_line_bands(
 
     # Estimate local paper brightness per row with a vertical rolling 75th percentile
     # of per-row 90th percentiles. This tracks illumination gradients on thermal paper
-    # while remaining robust when a synthetic test draws a full-width dark bar.
+    # while ignoring full-width dark separator bars on thermal receipts.
     row_p90 = np.percentile(gray, 90, axis=1)
     win = max(15, min(height, height // 3) | 1)
     if win > height:

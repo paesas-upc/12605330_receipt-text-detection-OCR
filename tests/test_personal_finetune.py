@@ -1,4 +1,4 @@
-"""Unit tests for Step C: vocab expansion, weight transfer, exact splits, config, and CLI."""
+"""Unit tests for vocab expansion, weight transfer, exact splits, config, and CLI."""
 
 from __future__ import annotations
 

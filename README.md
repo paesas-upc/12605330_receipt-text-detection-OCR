@@ -138,7 +138,7 @@ I evaluated two post-OCR parsers on the 359 receipts in the KORIE IE test split:
 | `Qwen2.5-3B-Instruct` (4-bit NF4, zero-shot) | **47.27%** | `5,227.7 s` | Local 4-bit LLM structured JSON parser over 4 item fields (ground-truth item text) |
 | *KORIE Published (`Qwen2.5-3B-Instruct`, zero-shot)* | *25.00%* | — | *Reported across all 17 KORIE entity types* |
 
-I also ran the full end-to-end pipeline on raw receipt photos (both KORIE `IMG00632.png` with `61` detected boxes and a personal European receipt `IMG20261214184004`), connecting EasyOCR text detection, the CNN-Transformer recognizer, and `Qwen2.5-3B-Instruct` to produce structured receipt JSON.
+I also ran the full end-to-end pipeline on raw receipt photos (both KORIE `IMG00632.png` with `61` detected boxes and a personal European receipt `IMG20261214184004`), connecting EasyOCR text detection, the CNN-Transformer recognizer, and the structured parsers to produce structured receipt JSON.
 
 | KORIE receipt (`IMG00632`) | Personal European receipt (`IMG20261214184004`) |
 |---|---|

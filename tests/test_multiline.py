@@ -1,4 +1,4 @@
-"""Unit tests for Option A multi-line KORIE crop splitting and prepare_splits integration."""
+"""Unit tests for multi-line KORIE crop splitting and prepare_splits integration."""
 
 from __future__ import annotations
 
