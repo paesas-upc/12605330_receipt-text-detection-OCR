@@ -2,35 +2,37 @@
 
 ![CI](https://github.com/paesas-upc/12605330_receipt-text-detection-OCR/actions/workflows/ci.yml/badge.svg)
 
-> **Applied Deep Learning — Assignment 1 (Initiate) & Assignment 2 (Hacking)**  
+> **Applied Deep Learning: Assignment 1 (Initiate) & Assignment 2 (Hacking)**  
 > **Student:** Pau Escobar Asensio  
 > **Matrikelnummer:** 12605330  
 > **Main project type:** Bring your own method  
-> **Topic:** Computer vision — receipt text detection and OCR
+> **Topic:** Computer vision: receipt text detection and OCR
 
 ---
 
-## Assignment 2 — Implementation & Results
+## Assignment 2: Implementation and results
 
-### Summary of Objectives & Outcomes
+### Objectives and outcomes
 
 | Rubric Item | Details |
 |---|---|
-| **Error metric specified** | **Primary:** Character Error Rate (CER, lower is better). **Secondary:** Word Error Rate (WER), Exact Match (EM), parameter count, and training time. **Optional IE extension:** Precision, Recall, and Overall F1. |
-| **Target value** | **< 10% Test CER** on a strict, leak-free `receipt_disjoint` split (and outperforming KORIE's `22.69%` Attention-BiGRU baseline). |
-| **Actually achieved (Core OCR)** | **Round 2 (`--split-multiline`, `w=800`, 3 seeds `42, 123, 777` on `receipt_disjoint`):**<br>• Baseline CNN-BiGRU (`13.69M` params): **`5.61% ± 0.15%` Test CER**, `16.50% ± 1.23%` WER, `87.19% ± 0.83%` EM.<br>• Proposed CNN-Transformer (`12.44M` params, `-9.1%`): **`5.55% ± 0.12%` Test CER**, `16.28% ± 0.44%` WER, `87.80% ± 0.43%` EM.<br>**Cleaned `official` split (seed 42):** BiGRU `5.69%` / Transformer **`5.64%` Test CER** (`15.16%` WER). |
-| **Actually achieved (Optional IE & E2E)** | **KORIE IE Test (359 receipts):** `RuleBasedReceiptParser` **`94.01%` F1** (`0.14s`) vs. 4-bit `Qwen2.5-3B-Instruct` **`47.27%` F1** (`5,227.7s`), compared to KORIE's published `25.0%` zero-shot F1 on 17 entities.<br>**Full-photo E2E verification (`IMG00632.png`):** 61 text boxes detected via EasyOCR → Transformer OCR → Qwen structured JSON. |
+| **Error metric specified** | Primary: Character Error Rate (CER, lower is better). Secondary: Word Error Rate (WER), Exact Match (EM), parameter count, and training time. Optional IE extension: Precision, Recall, and Overall F1. |
+| **Target value** | `< 10%` Test CER on a strict, leak-free `receipt_disjoint` split, while improving on KORIE's `22.69%` Attention-BiGRU baseline. |
+| **Actually achieved (Core OCR)** | Round 2 (`--split-multiline`, `w=800`, 3 seeds `42, 123, 777` on `receipt_disjoint`):<br>• Baseline CNN-BiGRU (`13.69M` params): **`5.61% ± 0.15%` Test CER**, `16.50% ± 1.23%` WER, `87.19% ± 0.83%` EM.<br>• Proposed CNN-Transformer (`12.44M` params, `-9.1%`): **`5.55% ± 0.12%` Test CER**, `16.28% ± 0.44%` WER, `87.80% ± 0.43%` EM.<br>Cleaned `official` split (seed 42): BiGRU `5.69%` / Transformer **`5.64%` Test CER** (`15.16%` WER). |
+| **Actually achieved (Optional IE & E2E)** | KORIE IE Test (359 receipts): `RuleBasedReceiptParser` **`94.01%` F1** (`0.14 s`) vs. 4-bit `Qwen2.5-3B-Instruct` **`47.27%` F1** (`5,227.7 s`), compared to KORIE's published `25.0%` zero-shot F1 on 17 entities.<br>Full-photo E2E check (`IMG00632.png`): 61 text boxes detected with EasyOCR, recognized by the Transformer OCR model, and parsed into structured JSON with Qwen. |
 
-### Iterative Engineering: Round 1 → Round 2
+### Iterative improvements (Round 1 to Round 2)
 
-1. **Round 1 baseline (`receipt_disjoint`, raw unsplit crops, `max_image_width=384`, seed 42):**
-   - Baseline BiGRU achieved `19.89%` Test CER (`36.38%` WER, `74.13%` EM); Proposed Transformer achieved `19.90%` Test CER (`36.29%` WER, `74.36%` EM).
-2. **Data & pipeline defects diagnosed and resolved for Round 2:**
-   - **Receipt-level split leakage in KORIE's official split:** Inspection revealed `638/674` receipts were shared across KORIE's official train and test splits. We introduced a strict `receipt_disjoint` split as our primary evaluation protocol.
-   - **CTC-infeasible multi-line crops (`10.8%`, `962/8,927` samples):** Tall vertical column crops contained multiple stacked lines that cannot be aligned by 1D CTC. Implemented **Option A** horizontal projection-profile splitting (`--split-multiline`), matching `602/1,064` multi-line crops and recovering `1,831` single-line crops.
-   - **Horizontal squashing (`10.6%` of crops):** Wide receipt lines were compressed at `max_image_width=384`; raising `max_image_width` to `800` preserved character resolution.
-   - **Moderate overfitting:** Mitigated via stronger receipt-specific augmentations, `weight_decay=1e-2`, and `0.1x` backbone learning rate.
-3. **Round 2 results (3-seed comparison & official split):**
+In Round 1, I trained both models on the raw unsplit KORIE crops with `max_image_width=384` (seed 42, `receipt_disjoint`). The Baseline BiGRU reached `19.89%` Test CER (`36.38%` WER, `74.13%` EM) and the Proposed Transformer reached `19.90%` Test CER (`36.29%` WER, `74.36%` EM).
+
+Inspecting the dataset and error cases showed four issues that I fixed before Round 2:
+
+1. **Receipt overlap in the official split:** `638/674` receipts appeared in both KORIE's official train and test splits. I used a strict `receipt_disjoint` split as my primary evaluation protocol.
+2. **Multi-line crops (`10.8%`, `962/8,927` samples):** Tall vertical crops contained multiple stacked lines, which 1D CTC cannot align. I added horizontal projection-profile splitting (`--split-multiline`), matching `602/1,064` multi-line crops and recovering `1,831` single-line crops.
+3. **Horizontal squashing (`10.6%` of crops):** Wide receipt lines lost detail when resized to `max_image_width=384`. Increasing `max_image_width` to `800` preserved character readability.
+4. **Overfitting:** I added stronger receipt-specific augmentations, `weight_decay=1e-2`, and a `0.1x` backbone learning rate.
+
+With these changes, I ran Round 2 across 3 random seeds on `receipt_disjoint` and also evaluated seed 42 on the cleaned `official` split:
 
 | Experiment / Split | Model | Params | Test CER ↓ | Test WER ↓ | Exact Match ↑ |
 |---|---|---:|---:|---:|---:|
@@ -42,23 +44,25 @@
 | Cleaned `official` split (split, `w=800`, seed 42) | Proposed CNN-Transformer | 12.44M | **5.64%** | 15.16% | — |
 | *KORIE Published (raw crop-level official split)*\* | *PaddleOCR / Attention-BiGRU* | — | *15.84% / 22.69%* | *26.73% / 44.47%* | — |
 
-*\*Comparability note: KORIE's published OCR baselines (PaddleOCR `15.84%` CER, Attention-BiGRU `22.69%` CER) were evaluated on KORIE's raw, unsplit crop-level official split (which contains receipt overlap and unsplit multi-line crops). Our cleaned `official` split applies multi-line splitting and drops unmatched multi-line boxes, so direct numerical comparisons should be interpreted with this preprocessing difference in mind.*
+*\*Comparability note: KORIE's published OCR baselines (PaddleOCR `15.84%` CER, Attention-BiGRU `22.69%` CER) were evaluated on the raw, unsplit crop-level official split, which contains receipt overlap and unsplit multi-line crops. My cleaned `official` split applies multi-line splitting and drops unmatched multi-line boxes, so the numbers are not directly identical in preprocessing.*
 
-- **Per-field CER highlights (`receipt_disjoint`, Round 2):** `Total` `0.75%–1.13%`, `Subtotal` `0.00%–0.97%`, `Item_Quantity` `1.38%–2.76%`, `Item_Unit_Price` `3.17%–3.92%`, and `split_from_multiline` `1.57%–2.46%`.
+On `receipt_disjoint` in Round 2, per-field CER was lowest on numeric and structured fields: `Total` (`0.75%–1.13%`), `Subtotal` (`0.00%–0.97%`), `Item_Quantity` (`1.38%–2.76%`), `Item_Unit_Price` (`3.17%–3.92%`), and `split_from_multiline` (`1.57%–2.46%`).
 
-### Optional Structured Extraction & End-to-End Verification
+### Optional structured extraction and end-to-end verification
+
+I evaluated two post-OCR parsers on the 359 receipts in the KORIE IE test split: a deterministic rule-based parser and a 4-bit quantized `Qwen2.5-3B-Instruct` model.
 
 | Method (359 KORIE IE Test Receipts) | Overall F1 ↑ | Runtime | Notes |
 |---|---:|---:|---|
-| `RuleBasedReceiptParser` (deterministic) | **94.01%** | `0.14 s` | Fast, zero-GPU baseline over receipt fields |
+| `RuleBasedReceiptParser` (deterministic) | **94.01%** | `0.14 s` | Fast CPU baseline over receipt fields |
 | `Qwen2.5-3B-Instruct` (4-bit NF4, zero-shot) | **47.27%** | `5,227.7 s` | Local 4-bit LLM structured JSON parser |
 | *KORIE Published (`Qwen2.5-3B-Instruct`, zero-shot)* | *25.00%* | — | *Reported across all 17 KORIE entity types* |
 
-- **End-to-end full-photo verification (`IMG00632.png`):** Verified full pipeline from raw receipt photo → EasyOCR text detection (`61` boxes) → Proposed CNN-Transformer recognizer → Qwen2.5-3B-Instruct structured JSON output.
+I also ran the full end-to-end pipeline on a raw receipt photo (`IMG00632.png`), connecting EasyOCR text detection (`61` boxes), the CNN-Transformer recognizer, and `Qwen2.5-3B-Instruct` to produce structured receipt JSON.
 
-### Optional Personal European Receipts (Transfer Learning: Korean → German/English)
+### Optional personal European receipts (transfer learning)
 
-To test cross-script adaptation on real European receipts, we collected **21 Austrian/German/English retail receipts** (`1,537` approved line crops after `EasyOCR(["de", "en"])` pre-labeling and manual review via `scripts/review_labels.py`) and split them strictly at the receipt level (`13` train / `3` val / `5` test, `0` receipt overlap). Expanding the KORIE Transformer vocabulary (`284 → 307` tokens, preserving all shared digit/symbol classifier weights) reduced test OOV rate from `2.91% → 0.04%`:
+To check how well the Korean OCR model transfers to European receipts, I collected 21 Austrian, German, and English retail receipts. I pre-labeled them with `EasyOCR(["de", "en"])`, manually reviewed the crops with `scripts/review_labels.py` (`1,537` approved line crops), and split them strictly by receipt (`13` train / `3` val / `5` test, `0` overlap). Expanding the KORIE Transformer vocabulary (`284 -> 307` tokens) while keeping the shared digit and symbol classifier weights lowered the test OOV rate from `2.91%` to `0.04%`.
 
 | Subset (`n=343` test crops, 5 unseen receipts) | Zero-Shot (KORIE) CER ↓ | Fine-Tuned (`best.pt`) CER ↓ | Exact Match (ZS → FT) ↑ |
 |---|---:|---:|---:|
@@ -66,11 +70,11 @@ To test cross-script adaptation on real European receipts, we collected **21 Aus
 | **`digits_only`** (`101`) | 19.85% | **9.38%** (`-10.46 pp`) | 53.47% → **75.25%** |
 | **`latin_or_mixed`** (`242`) | 65.60% | **14.22%** (`-51.38 pp`) | 2.48% → **50.41%** |
 
-*(WER also dropped from `91.45% → 42.49%`, adapting cleanly to German/Austrian receipt lines such as `"VOLLER LEBEN"`, `"1150 WIEN"`, `"ATU 15255907"`, and `"Zeit: 09:06"` from just 13 training receipts.)*
+WER also dropped from `91.45%` to `42.49%`, and the fine-tuned model learned to read German and Austrian receipt lines such as `"VOLLER LEBEN"`, `"1150 WIEN"`, `"ATU 15255907"`, and `"Zeit: 09:06"` from 13 training receipts.
 
 ---
 
-## End-to-End Architecture
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -88,41 +92,34 @@ flowchart LR
 
 ---
 
-## Quickstart / How to Run
+## Quickstart
 
-### 1. Environment Setup
+### 1. Setup
 
-Requires **Python 3.10+**.
+Requires Python 3.10+.
 
 ```bash
 pip install -r requirements.txt
-```
-
-Run the unit test suite (runs cleanly on CPU without requiring the KORIE dataset):
-
-```bash
 python -m unittest discover -s tests -v
 ```
 
-> **Data & Model Weights:** The KORIE dataset (`data/korie/`) and trained checkpoints (`runs/`, `*.pt`) are intentionally excluded from Git to keep the repository lightweight. Download KORIE from the official [KORIE repository](https://github.com/MahmoudSalah/KORIE) into `data/korie/`; trained checkpoints and artifacts are hosted via **GitHub Releases / Google Drive**.
+The unit tests run on CPU without needing the KORIE dataset. Both `data/korie/` and trained checkpoints (`runs/`, `*.pt`) are excluded from Git; download KORIE from the [KORIE repository](https://github.com/MahmoudSalah/KORIE) into `data/korie/`.
 
-### 2. Data Inspection & Split Preparation
+### 2. Data inspection and split preparation
 
 ```bash
-# Inspect local KORIE files, annotations, and split leakage
 python scripts/inspect_korie.py --data-dir data/korie
 
-# Generate leak-free receipt_disjoint and official splits with multi-line splitting
 python scripts/prepare_splits.py \
   --data-dir data/korie \
   --output-dir data/splits \
   --split-multiline
 ```
 
-### 3. Training & Evaluation
+### 3. Training and evaluation
 
 ```bash
-# Train Baseline CNN-BiGRU
+# Baseline CNN-BiGRU
 python scripts/train.py \
   --config configs/base.yaml \
   --data-dir data/korie \
@@ -130,7 +127,7 @@ python scripts/train.py \
   --seed 42 \
   --output-dir runs/bigru_seed42
 
-# Train Proposed CNN-Transformer
+# Proposed CNN-Transformer
 python scripts/train.py \
   --config configs/transformer.yaml \
   --data-dir data/korie \
@@ -138,7 +135,7 @@ python scripts/train.py \
   --seed 42 \
   --output-dir runs/transformer_seed42
 
-# Evaluate a checkpoint on the test split (supports greedy and beam_search)
+# Evaluation (greedy or beam_search)
 python scripts/evaluate.py \
   --config configs/transformer.yaml \
   --checkpoint runs/transformer_seed42/best.pt \
@@ -148,14 +145,12 @@ python scripts/evaluate.py \
   --decode-strategy greedy
 ```
 
-### 4. Structured Extraction & End-to-End Inference
+### 4. Structured extraction and end-to-end inference
 
 ```bash
-# Evaluate Rule-Based or Qwen2.5-3B structured parser on KORIE IE test split
 python scripts/eval_ie.py --ie-dir data/korie/IE --parser rule_based
 python scripts/eval_ie.py --ie-dir data/korie/IE --parser qwen
 
-# Run end-to-end inference on a single receipt photo
 python scripts/predict_receipt.py \
   --image path/to/receipt.png \
   --config configs/transformer.yaml \
@@ -166,15 +161,13 @@ python scripts/predict_receipt.py \
   --json-out prediction.json
 ```
 
-### 5. Google Colab Notebooks
+### 5. Colab notebooks
 
-All GPU training, evaluation, and IE/E2E experiments are reproducible in Google Colab:
-
-- **Training:** [`notebooks/train_colab.ipynb`](notebooks/train_colab.ipynb)
-- **Evaluation & Error Analysis:** [`notebooks/eval_colab.ipynb`](notebooks/eval_colab.ipynb)
-- **Structured IE & End-to-End Receipt Inference:** [`notebooks/ie_and_e2e_colab.ipynb`](notebooks/ie_and_e2e_colab.ipynb)
-- **Personal Receipts Auto-Labeling & Fine-Tuning:** [`notebooks/personal_finetune_colab.ipynb`](notebooks/personal_finetune_colab.ipynb)
-- **Full-Pipeline E2E Comparison (KORIE Baselines vs. Fine-Tuned):** [`notebooks/full_pipeline_analysis_colab.ipynb`](notebooks/full_pipeline_analysis_colab.ipynb)
+- Training: [`notebooks/train_colab.ipynb`](notebooks/train_colab.ipynb)
+- Evaluation and error analysis: [`notebooks/eval_colab.ipynb`](notebooks/eval_colab.ipynb)
+- Structured IE and end-to-end inference: [`notebooks/ie_and_e2e_colab.ipynb`](notebooks/ie_and_e2e_colab.ipynb)
+- Personal receipts auto-labeling and fine-tuning: [`notebooks/personal_finetune_colab.ipynb`](notebooks/personal_finetune_colab.ipynb)
+- Full-pipeline comparison (KORIE baselines vs. fine-tuned): [`notebooks/full_pipeline_analysis_colab.ipynb`](notebooks/full_pipeline_analysis_colab.ipynb)
 
 ---
 
@@ -267,11 +260,11 @@ For Assignment 3, I plan to build a small Streamlit application. A user will upl
 | **Network design and implementation** | Implement a compact OCR baseline (CNN-BiGRU) and the modified recognizer (CNN-Transformer); prepare training, evaluation, and test code. | 12 h | 8 h |
 | **Training and fine-tuning** | Train the baseline and proposed model across rounds and 3 seeds, tune using validation data, compare results, and analyze test-set errors. | 16 h | 36 h |
 | **Optional structured extraction** | Organize OCR output into structured item fields (rule-based + 4-bit Qwen2.5-3B-Instruct) and evaluate on KORIE IE + full-photo E2E. | +4 h | 4 h |
-| **Optional personal test set** | With contributors' permission, collect and redact 20-30 receipt photos and prepare a separate exploratory test set. | +5 h | Pending (Assignment 3 / optional) |
+| **Optional personal test set** | With contributors' permission, collect and redact 20-30 receipt photos and prepare a separate exploratory test set. | +5 h | 8 h |
 | **Application to present the results** | Build a Streamlit demo for receipt upload, OCR review, optional item extraction, item assignment, and cost splitting. | 7 h | Pending (Assignment 3) |
 | **Final report** | Describe related work, the dataset, method, evaluation, results, limitations, and compute use. | 8 h | Pending (Assignment 3) |
 | **Presentation** | Prepare slides, select examples, explain the results and limitations, and rehearse. | 4 h | Pending (Assignment 3) |
-| **Core project total** | Excludes the optional extensions and personal test set. | **55 h** | **53 h** |
+| **Core project total** | Excludes the optional extensions and personal test set. | **55 h** | **61 h** |
 
 ---
 
