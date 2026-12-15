@@ -40,7 +40,6 @@ def _create_synthetic_crop_image(
     height: int = 48,
     stripe_count: int = 6,
 ) -> Path:
-    """Create a small synthetic receipt text-line crop PNG on disk."""
     img = Image.new("RGB", (width, height), color=(248, 248, 248))
     draw = ImageDraw.Draw(img)
     margin = 8
@@ -58,7 +57,6 @@ def _create_synthetic_crop_image(
 def _build_synthetic_receipt_dataset(
     root: Path,
 ) -> tuple[dict[str, list[SampleRecord]], CharVocab]:
-    """Build a tiny 6-sample receipt-disjoint dataset (4 train, 2 val) in ``root``."""
     samples: list[tuple[str, str, str, int]] = [
         ("train", "R001", "합계 4500", 120),
         ("train", "R002", "커피 3000", 112),
@@ -92,8 +90,6 @@ def _build_synthetic_receipt_dataset(
 
 
 class TestCIWorkflowConfig(unittest.TestCase):
-    """Pure-Python checks for .github/workflows/ci.yml."""
-
     def test_ci_workflow_exists_and_is_valid_yaml(self) -> None:
         self.assertTrue(
             CI_WORKFLOW_PATH.is_file(),
@@ -144,8 +140,6 @@ class TestCIWorkflowConfig(unittest.TestCase):
     "PyTorch and torchvision are required for the 1-epoch CPU training test",
 )
 class TestOneEpochCPUTrainingBonus(unittest.TestCase):
-    """Assignment 2 bonus: 1-epoch CPU training + checkpoint inference for BiGRU and Transformer."""
-
     def _run_one_epoch_pipeline(self, sequence_head: str) -> None:
         set_seed(42, deterministic=True)
         with tempfile.TemporaryDirectory() as tmpdir:

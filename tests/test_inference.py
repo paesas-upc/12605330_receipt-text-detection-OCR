@@ -47,9 +47,7 @@ def _make_synthetic_receipt(
     ),
     illumination_gradient: bool = False,
 ) -> Image.Image:
-    """Create a synthetic multi-line receipt image with optional lighting gradient."""
     if illumination_gradient:
-        # Vertical + slight horizontal illumination gradient (bright top -> shadowed bottom).
         y_grad = np.linspace(245.0, 115.0, height, dtype=np.float32)[:, None]
         x_grad = np.linspace(0.0, -15.0, width, dtype=np.float32)[None, :]
         bg = np.clip(y_grad + x_grad, 60.0, 255.0).astype(np.uint8)
@@ -60,22 +58,18 @@ def _make_synthetic_receipt(
 
     draw = ImageDraw.Draw(img)
     for x1, y1, x2, y2 in lines:
-        # Draw simulated character strokes across the line span so ink is dark relative to paper.
         bg_local = int(img.getpixel((min(width - 1, max(0, x1)), min(height - 1, max(0, y1))))[0])
         ink_val = max(0, bg_local - 95)
         ink_color = (ink_val, ink_val, ink_val)
         step = 14
         for cx in range(x1, x2 - 6, step):
             draw.rectangle([cx, y1, min(x2, cx + 9), y2], fill=ink_color)
-            # Horizontal bar connecting strokes like text glyphs.
             mid_y = (y1 + y2) // 2
             draw.rectangle([cx, mid_y - 2, min(x2, cx + 11), mid_y + 2], fill=ink_color)
     return img
 
 
 class _MockCTCModel:
-    """Deterministic NumPy mock CTC model that emits scripted strings per call."""
-
     def __init__(self, vocab: CharVocab, scripted_texts: Sequence[str]) -> None:
         self.vocab = vocab
         self.scripted_texts = list(scripted_texts)
@@ -109,7 +103,6 @@ class _MockCTCModel:
         time_steps = max(24, width // 4)
         vocab_size = len(self.vocab)
 
-        # Initialize strongly toward blank token.
         logits = np.full((time_steps, batch_size, vocab_size), -10.0, dtype=np.float32)
         logits[:, :, self.vocab.blank_id] = 0.0
 
@@ -125,7 +118,6 @@ class _MockCTCModel:
                 logits[t, b_idx, tok] = 0.0
                 t += 2  # Leave blank timestep between characters for clean CTC decoding.
 
-        # Convert logits to valid log-probabilities along class axis.
         max_l = logits.max(axis=-1, keepdims=True)
         shifted = logits - max_l
         log_sum_exp = np.log(np.exp(shifted).sum(axis=-1, keepdims=True))
@@ -188,7 +180,6 @@ class TestProjectionTextDetector(unittest.TestCase):
         boxes = detector.detect(img)
 
         self.assertEqual(len(boxes), len(expected_lines))
-        # Verify top-to-bottom ordering and reasonable overlap with ground-truth lines.
         y1s = [b.y1 for b in boxes]
         self.assertEqual(y1s, sorted(y1s))
         for box, (gx1, gy1, gx2, gy2) in zip(boxes, expected_lines):
@@ -302,10 +293,8 @@ class TestReceiptOCRPredictor(unittest.TestCase):
         )
 
     def test_merge_recognized_lines_by_row(self) -> None:
-        # Empty input returns empty list.
         self.assertEqual(merge_recognized_lines_by_row([]), [])
 
-        # Same horizontal row boxes supplied out of left-to-right order get merged left-to-right.
         row1_right = RecognizedLine(text="2.98", box=DetectedBox(250, 100, 320, 120))
         row1_left = RecognizedLine(text="Mari", box=DetectedBox(20, 102, 110, 122))
         row1_mid = RecognizedLine(text="2 x 1.49", box=DetectedBox(120, 101, 210, 121))
@@ -317,7 +306,6 @@ class TestReceiptOCRPredictor(unittest.TestCase):
         )
         self.assertEqual(merged, ["Mari 2 x 1.49 2.98", "Summe 11.13"])
 
-        # Unboxed lines preserve their text in order without crashing.
         mixed = merge_recognized_lines_by_row(
             [
                 RecognizedLine(text="HEADER", box=None),
@@ -346,14 +334,11 @@ class TestReceiptOCRPredictor(unittest.TestCase):
         pred_single = predictor.predict_crop(crop, decode_strategy="greedy")
         self.assertEqual(pred_single, "아메리카노")
 
-        # Test beam_search decoding as well.
         pred_beam = predictor.predict_crop(crop, decode_strategy="beam_search", beam_width=3)
         self.assertEqual(pred_beam, "4,500")
 
-        # Test empty crops list.
         self.assertEqual(predictor.predict_crops([]), [])
 
-        # Test multi-batch crops (3 crops with batch_size=2 -> 2 batches).
         mock_model._cursor = 0
         mock_model.seen_batch_shapes.clear()
         crops = [
@@ -367,7 +352,6 @@ class TestReceiptOCRPredictor(unittest.TestCase):
         self.assertEqual(mock_model.seen_batch_shapes[0][0], 2)
         self.assertEqual(mock_model.seen_batch_shapes[1][0], 1)
 
-        # Test full receipt prediction with ProjectionTextDetector on a 3-line synthetic receipt.
         mock_model._cursor = 0
         receipt_img = _make_synthetic_receipt(
             lines=(

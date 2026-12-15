@@ -16,8 +16,6 @@ FULL_PIPELINE_NOTEBOOK_PATH = REPO_ROOT / "notebooks" / "full_pipeline_analysis_
 
 
 class TestPersonalFinetuneNotebook(unittest.TestCase):
-    """Validate nbformat 4 structure, Python AST, references, and CLI flag alignment."""
-
     def _load_notebook(self) -> dict:
         self.assertTrue(NOTEBOOK_PATH.is_file(), msg=f"Notebook missing: {NOTEBOOK_PATH}")
         nb = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
@@ -92,7 +90,6 @@ class TestPersonalFinetuneNotebook(unittest.TestCase):
                 msg=f"Referenced repo file does not exist: {ref}",
             )
 
-        # Verify every scripts/*.py and configs/*.yaml mentioned anywhere in the notebook exists.
         discovered_refs = set(
             re.findall(r"(?:scripts/[A-Za-z0-9_]+\.py|configs/[A-Za-z0-9_]+\.yaml)", combined)
         )
@@ -107,7 +104,6 @@ class TestPersonalFinetuneNotebook(unittest.TestCase):
         nb = self._load_notebook()
         combined = "\n".join(self._cell_source(cell) for cell in nb["cells"])
 
-        # Key notebook workflow sections, Drive paths, and artifacts.
         for expected_snippet in (
             "Phase 1",
             "Phase 2",
@@ -131,7 +127,6 @@ class TestPersonalFinetuneNotebook(unittest.TestCase):
         self.assertNotIn("Phase 3", combined)
         self.assertNotIn("scripts/predict_receipt.py", combined)
 
-        # Verify CLI flags used in the notebook parse cleanly against each script's argparse parser.
         auto_args = auto_label_receipts.build_parser().parse_args(
             [
                 "--input-dir",
@@ -202,8 +197,6 @@ class TestPersonalFinetuneNotebook(unittest.TestCase):
 
 
 class TestFullPipelineAnalysisNotebook(unittest.TestCase):
-    """Validate notebooks/full_pipeline_analysis_colab.ipynb structure, AST, and script flags."""
-
     def test_valid_nbformat4_ast_references_and_cli_flags(self) -> None:
         self.assertTrue(
             FULL_PIPELINE_NOTEBOOK_PATH.is_file(),

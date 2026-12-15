@@ -46,8 +46,6 @@ class _DummyRecord:
 
 
 class TestSubsetEvaluationMetrics(unittest.TestCase):
-    """Tests for script/length/field classifiers and evaluate_predictions_by_subset."""
-
     def test_classify_script_type(self) -> None:
         self.assertEqual(classify_script_type("4,500"), "digits_only")
         self.assertEqual(classify_script_type("123-45-67890"), "digits_only")
@@ -128,7 +126,6 @@ class TestSubsetEvaluationMetrics(unittest.TestCase):
 
         self.assertEqual(set(subsets.keys()), {"source_type", "field_type", "length_bucket", "script_type"})
 
-        # source_type
         self.assertEqual(subsets["source_type"]["single_line"]["num_samples"], 3)
         self.assertAlmostEqual(subsets["source_type"]["single_line"]["cer"], 0.0)
         self.assertAlmostEqual(subsets["source_type"]["single_line"]["exact_match"], 1.0)
@@ -139,7 +136,6 @@ class TestSubsetEvaluationMetrics(unittest.TestCase):
         self.assertEqual(subsets["source_type"]["multiline_unsplit"]["num_samples"], 1)
         self.assertAlmostEqual(subsets["source_type"]["multiline_unsplit"]["cer"], 1.0)
 
-        # script_type
         self.assertEqual(subsets["script_type"]["digits_only"]["num_samples"], 2)
         self.assertTrue(math.isclose(subsets["script_type"]["digits_only"]["cer"], 1 / (5 + 6)))
         self.assertEqual(subsets["script_type"]["has_hangul"]["num_samples"], 2)
@@ -147,13 +143,11 @@ class TestSubsetEvaluationMetrics(unittest.TestCase):
         self.assertEqual(subsets["script_type"]["latin_or_mixed"]["num_samples"], 1)
         self.assertAlmostEqual(subsets["script_type"]["latin_or_mixed"]["cer"], 1.0)
 
-        # length_bucket
         self.assertEqual(subsets["length_bucket"]["1-4"]["num_samples"], 1)
         self.assertEqual(subsets["length_bucket"]["5-10"]["num_samples"], 3)
         self.assertEqual(subsets["length_bucket"]["21+"]["num_samples"], 1)
         self.assertNotIn("11-20", subsets["length_bucket"])
 
-        # field_type inferred from image_paths (with _line01 stripped)
         self.assertIn("Item_Total_Price", subsets["field_type"])
         self.assertIn("Item_Unit_Price", subsets["field_type"])
         self.assertIn("MerchantName", subsets["field_type"])
@@ -195,8 +189,6 @@ class TestSubsetEvaluationMetrics(unittest.TestCase):
 
 
 class TestTrainSeedCLI(unittest.TestCase):
-    """Tests for --seed CLI flag in scripts/train.py."""
-
     def test_train_cli_help_includes_seed(self) -> None:
         proc = subprocess.run(
             [sys.executable, str(REPO_ROOT / "scripts" / "train.py"), "--help"],
@@ -218,8 +210,6 @@ class TestTrainSeedCLI(unittest.TestCase):
 
 
 class TestCompareRunsMultiSeedAndSubsets(unittest.TestCase):
-    """Tests for multi-seed mean±std aggregation and per-subset breakdown in scripts/compare_runs.py."""
-
     def _create_seed_run(
         self,
         run_dir: Path,
@@ -366,20 +356,16 @@ class TestCompareRunsMultiSeedAndSubsets(unittest.TestCase):
             self.assertIn("16.00% ± 1.00%", md_text)
             self.assertIn("13.00% ± 1.00%", md_text)
 
-            # Per-subset CER breakdown section
             self.assertIn("## Per-Subset CER Breakdown", md_text)
             self.assertIn("split_from_multiline", md_text)
             self.assertIn("digits_only", md_text)
 
-            # --no-group-seeds disables seed_groups
             payload_no_grp, md_no_grp = compare_runs.compare_runs(run_dirs, group_seeds=False)
             self.assertNotIn("seed_groups", payload_no_grp)
             self.assertNotIn("## Multi-Seed Summary", md_no_grp)
 
 
 class TestRound2ColabNotebooks(unittest.TestCase):
-    """Verify Round 2 multi-seed and official-split support in Colab notebooks."""
-
     @staticmethod
     def _load_and_check_ast(path: Path) -> str:
         nb = json.loads(path.read_text(encoding="utf-8"))

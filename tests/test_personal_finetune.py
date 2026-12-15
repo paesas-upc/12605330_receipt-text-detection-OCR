@@ -40,8 +40,6 @@ import scripts.finetune_personal as finetune_cli  # noqa: E402
 
 
 class _NumpyStubOCRModel:
-    """Lightweight duck-typed model using NumPy arrays to test transfer logic without PyTorch."""
-
     def __init__(self, vocab_size: int, hidden_dim: int = 16, seed: int = 0) -> None:
         rng = np.random.default_rng(seed)
         self._state: dict[str, np.ndarray] = {
@@ -64,8 +62,6 @@ class _NumpyStubOCRModel:
 
 
 class TestExpandVocabAndBuildMapping(unittest.TestCase):
-    """Tests for expand_vocab_and_build_mapping."""
-
     def test_preserves_base_indices_and_appends_german_latin_nfc_chars(self) -> None:
         base_vocab = CharVocab.from_texts(["합계 12,500", "0123456789.,-:"])
         base_itos_snapshot = list(base_vocab.itos)
@@ -79,25 +75,21 @@ class TestExpandVocabAndBuildMapping(unittest.TestCase):
         ]
         expanded, old_to_new = expand_vocab_and_build_mapping(base_vocab, new_texts, min_freq=1)
 
-        # Original tokens stay at their exact original indices 0..len(base_vocab)-1
         self.assertEqual(expanded.itos[: len(base_vocab)], base_itos_snapshot)
         self.assertEqual(expanded.blank_id, BLANK_ID)
         self.assertEqual(expanded.unk_id, UNK_ID)
         self.assertEqual(old_to_new, {i: i for i in range(len(base_vocab))})
 
-        # Newly appended NFC German/Latin characters are present after base tokens
         for ch in ("R", "E", "W", "a", "Ä", "ä", "Ö", "ü", "ß", "€"):
             self.assertIn(ch, expanded)
             self.assertGreaterEqual(expanded.stoi[ch], len(base_vocab))
 
-        # Verify NFD input was normalized to NFC single codepoints (no combining diaeresis)
         self.assertNotIn("\u0308", expanded.stoi)
         self.assertIn("Ä", expanded.stoi)
         self.assertIn("ä", expanded.stoi)
         self.assertIn("Ö", expanded.stoi)
         self.assertIn("ü", expanded.stoi)
 
-        # Base digits remain at exact base indices
         for digit in "0123456789":
             self.assertEqual(expanded.stoi[digit], base_vocab.stoi[digit])
 
@@ -125,8 +117,6 @@ class TestExpandVocabAndBuildMapping(unittest.TestCase):
 
 
 class TestBuildExactReceiptSplits(unittest.TestCase):
-    """Tests for build_exact_receipt_splits."""
-
     def _make_records(self, n_receipts: int, crops_per_receipt: int = 3) -> list[SampleRecord]:
         records: list[SampleRecord] = []
         for r in range(n_receipts):
@@ -157,7 +147,6 @@ class TestBuildExactReceiptSplits(unittest.TestCase):
         self.assertEqual(disjoint["crop_counts"], {"train": 60, "val": 12, "test": 24})
         self.assertEqual(disjoint["overlaps"], {"train&val": [], "train&test": [], "val&test": []})
 
-        # Reproducibility with same seed
         splits_again = build_exact_receipt_splits(
             records, train_receipts=15, val_receipts=3, test_receipts=6, seed=42
         )
@@ -206,13 +195,10 @@ class TestBuildExactReceiptSplits(unittest.TestCase):
 
 
 class TestPersonalFinetuneConfig(unittest.TestCase):
-    """Tests for configs/personal_finetune.yaml."""
-
     def test_config_matches_transformer_architecture_and_finetune_hparams(self) -> None:
         personal_cfg = load_config(PERSONAL_CONFIG_PATH)
         tx_cfg = load_config(TRANSFORMER_CONFIG_PATH)
 
-        # Model architecture matches configs/transformer.yaml
         self.assertEqual(personal_cfg["model"]["backbone"], tx_cfg["model"]["backbone"])
         self.assertEqual(personal_cfg["model"]["sequence_head"], "transformer")
         self.assertEqual(personal_cfg["model"]["transformer"], tx_cfg["model"]["transformer"])
@@ -220,7 +206,6 @@ class TestPersonalFinetuneConfig(unittest.TestCase):
         self.assertEqual(personal_cfg["data"]["max_image_width"], 800)
         self.assertIs(personal_cfg["data"]["augment"], True)
 
-        # Fine-tuning hyperparameters
         self.assertEqual(personal_cfg["data"]["batch_size"], 16)
         self.assertEqual(personal_cfg["training"]["epochs"], 30)
         self.assertAlmostEqual(personal_cfg["training"]["learning_rate"], 2.0e-4)
@@ -236,8 +221,6 @@ class TestPersonalFinetuneConfig(unittest.TestCase):
 
 
 class TestAdaptOcrModelPurePython(unittest.TestCase):
-    """Verify adapt_ocr_model_for_expanded_vocab logic cleanly even when TORCH_AVAILABLE=False."""
-
     def test_numpy_stub_weight_transfer_preserves_shared_rows_and_random_new_rows(self) -> None:
         old_vocab = CharVocab.from_texts(["0123456789., 합계"])
         new_vocab, _ = expand_vocab_and_build_mapping(old_vocab, ["REWE Äpfel 12,50 € ß"])
@@ -248,7 +231,6 @@ class TestAdaptOcrModelPurePython(unittest.TestCase):
         old_state = old_model.state_dict()
         initial_new_state = new_model.state_dict()
 
-        # Pass wrapped checkpoint dict to test unwrapping too
         stats = adapt_ocr_model_for_expanded_vocab(
             new_model,
             {"model_state_dict": old_state},
@@ -265,7 +247,6 @@ class TestAdaptOcrModelPurePython(unittest.TestCase):
         self.assertIn("classifier.weight", stats["loaded_param_keys"])
         self.assertIn("classifier.bias", stats["loaded_param_keys"])
 
-        # Backbone and sequence head match old_state exactly
         np.testing.assert_allclose(
             adapted_state["backbone.conv1.weight"], old_state["backbone.conv1.weight"]
         )
@@ -274,7 +255,6 @@ class TestAdaptOcrModelPurePython(unittest.TestCase):
             old_state["sequence_head.encoder.layers.0.linear1.weight"],
         )
 
-        # Shared classifier rows (blank=0, unk=1, digits, punctuation, Hangul) match old_state
         for old_idx, tok in enumerate(old_vocab.itos):
             new_idx = new_vocab.stoi[tok]
             np.testing.assert_allclose(
@@ -287,7 +267,6 @@ class TestAdaptOcrModelPurePython(unittest.TestCase):
                 places=6,
             )
 
-        # Newly added German/Latin rows retain fresh random init
         for new_idx in range(len(old_vocab), len(new_vocab)):
             np.testing.assert_allclose(
                 adapted_state["classifier.weight"][new_idx],
@@ -321,8 +300,6 @@ class TestAdaptOcrModelPurePython(unittest.TestCase):
     "Requires PyTorch and torchvision to instantiate OCRModel.",
 )
 class TestAdaptOcrModelTorch(unittest.TestCase):
-    """PyTorch verification that adapt_ocr_model_for_expanded_vocab transfers OCRModel weights."""
-
     def test_adapt_transformer_ocr_model_copies_backbone_transformer_and_shared_classifier(
         self,
     ) -> None:
@@ -369,7 +346,6 @@ class TestAdaptOcrModelTorch(unittest.TestCase):
                 f"Parameter {key} did not match after weight transfer.",
             )
 
-        # Shared character rows (blank=0, unk=1, digits, punctuation, Hangul) match exactly
         for old_idx, token in enumerate(base_vocab.itos):
             new_idx = expanded_vocab.stoi[token]
             self.assertTrue(
@@ -385,7 +361,6 @@ class TestAdaptOcrModelTorch(unittest.TestCase):
                 )
             )
 
-        # Newly added character rows preserve their fresh random initialization
         for new_idx in range(len(base_vocab), len(expanded_vocab)):
             self.assertTrue(
                 torch.equal(new_model.classifier.weight[new_idx], init_new_cls_w[new_idx])
@@ -394,7 +369,6 @@ class TestAdaptOcrModelTorch(unittest.TestCase):
                 torch.equal(new_model.classifier.bias[new_idx], init_new_cls_b[new_idx])
             )
 
-        # Forward pass produces valid (T, B, len(expanded_vocab)) log-probs
         new_model.eval()
         with torch.no_grad():
             dummy = torch.randn(2, 3, 48, 128)
@@ -405,8 +379,6 @@ class TestAdaptOcrModelTorch(unittest.TestCase):
 
 
 class TestFinetunePersonalCLIAndHelpers(unittest.TestCase):
-    """Tests for scripts/finetune_personal.py --help, crop loading, and comparison reports."""
-
     def test_cli_help_exits_zero_without_torch(self) -> None:
         proc = subprocess.run(
             [sys.executable, str(FINETUNE_SCRIPT), "--help"],
@@ -474,7 +446,6 @@ class TestFinetunePersonalCLIAndHelpers(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            # Default: approved only (excludes skipped & pending)
             recs_approved, stats_approved = finetune_cli.load_personal_crop_records(
                 root, include_pending=False
             )
@@ -483,7 +454,6 @@ class TestFinetunePersonalCLIAndHelpers(unittest.TestCase):
             self.assertEqual(stats_approved["excluded_skipped"], 1)
             self.assertEqual(stats_approved["excluded_pending"], 1)
 
-            # With include_pending=True: approved + pending (still excludes skipped)
             recs_all, stats_all = finetune_cli.load_personal_crop_records(
                 root, include_pending=True
             )
@@ -491,7 +461,6 @@ class TestFinetunePersonalCLIAndHelpers(unittest.TestCase):
             self.assertEqual(stats_all["excluded_skipped"], 1)
             self.assertEqual({r.receipt_id for r in recs_all}, {"rec_01", "rec_02"})
 
-            # Fallback without draft_manifest.json: loads .jpg + .txt pairs
             (root / "draft_manifest.json").unlink()
             (root / "rec_01_000.txt").write_text("Straße 42\n", encoding="utf-8")
             (root / "rec_02_000.txt").write_text("9,99 €\n", encoding="utf-8")

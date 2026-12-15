@@ -33,7 +33,6 @@ TRANSFORMER_CONFIG_PATH = REPO_ROOT / "configs" / "transformer.yaml"
 
 
 def _make_receipt_crop(width: int = 160, height: int = 48, mode: str = "RGB") -> Image.Image:
-    """Create a synthetic receipt-like image with dark text-like strokes on white paper."""
     bg: Any = (250, 250, 250) if mode == "RGB" else 250
     fg: Any = (25, 25, 25) if mode == "RGB" else 25
     img = Image.new(mode, (width, height), color=bg)
@@ -45,7 +44,6 @@ def _make_receipt_crop(width: int = 160, height: int = 48, mode: str = "RGB") ->
 
 
 def _disabled_aug_kwargs() -> dict[str, Any]:
-    """Return kwargs disabling every augmentation so individual ops can be tested in isolation."""
     return dict(
         brightness_jitter=0.0,
         contrast_jitter=0.0,
@@ -66,8 +64,6 @@ def _disabled_aug_kwargs() -> dict[str, Any]:
 
 
 class TestReceiptAugmentations(unittest.TestCase):
-    """Verify all Round 2 Pillow/NumPy receipt augmentations and determinism."""
-
     def test_rotation_augmentation(self) -> None:
         img = _make_receipt_crop()
         kwargs = _disabled_aug_kwargs()
@@ -107,7 +103,6 @@ class TestReceiptAugmentations(unittest.TestCase):
         self.assertGreater(len(widths), 1)
         self.assertTrue(all(170 <= w <= 230 for w in widths))
 
-        # Verify cap at max_image_width=800 even when horizontal scale > 1.0
         wide_img = _make_receipt_crop(width=780, height=48)
         for seed in range(20):
             out = apply_receipt_augmentations(wide_img, rng=random.Random(seed), **kwargs)
@@ -152,11 +147,9 @@ class TestReceiptAugmentations(unittest.TestCase):
             )
             if changed_frac > 0.0:
                 changed_any = True
-                # Small patch only so text remains legible.
                 self.assertLessEqual(changed_frac, 0.10)
         self.assertTrue(changed_any)
 
-        # Also check on receipt crop with grayscale mode
         gray_out = apply_receipt_augmentations(
             img.convert("L"), rng=random.Random(5), **kwargs
         )
@@ -211,14 +204,11 @@ class TestReceiptAugmentations(unittest.TestCase):
         self.assertEqual(arr.shape, (3, 48, 800))
         self.assertGreaterEqual(valid_width, 255)
         self.assertLessEqual(valid_width, 345)
-        # Right-padded region must remain clean pad_fill_values (unaffected by noise/erasing).
         for c, fill_v in enumerate(tf.pad_fill_values):
             self.assertTrue(np.allclose(arr[c, :, valid_width:], fill_v, atol=1e-5))
 
 
 class TestRound2Configs(unittest.TestCase):
-    """Verify Round 2 width cap, augmentation, multiline, and regularization config values."""
-
     def test_base_and_transformer_configs_have_round2_settings(self) -> None:
         for path in (BASE_CONFIG_PATH, TRANSFORMER_CONFIG_PATH):
             with self.subTest(config=path.name):
@@ -244,8 +234,6 @@ class TestRound2Configs(unittest.TestCase):
 
 
 class _DummyParam:
-    """Minimal duck-typed parameter object for torch-free param-group unit tests."""
-
     def __init__(self, name: str, requires_grad: bool = True) -> None:
         self.name = name
         self.requires_grad = requires_grad
@@ -260,8 +248,6 @@ class _DummySubmodule:
 
 
 class TestDifferentialLRParamGroups(unittest.TestCase):
-    """Verify build_optimizer_param_groups with and without .backbone."""
-
     def test_splits_backbone_and_head_with_differential_lr(self) -> None:
         bb_train = _DummyParam("bb.conv1", requires_grad=True)
         bb_frozen = _DummyParam("bb.frozen", requires_grad=False)
@@ -344,8 +330,6 @@ class TestDifferentialLRParamGroups(unittest.TestCase):
 
 
 class TestCTCInfeasibleDiagnostics(unittest.TestCase):
-    """Verify count_ctc_infeasible_samples matches CTC alignment infeasibility rules."""
-
     def test_length_and_adjacent_repeat_feasibility(self) -> None:
         # [1, 2, 3, 4] needs 4 timesteps -> feasible at T=4, infeasible at T=3
         self.assertEqual(count_ctc_infeasible_samples([4], [[1, 2, 3, 4]]), 0)
@@ -376,8 +360,6 @@ class TestCTCInfeasibleDiagnostics(unittest.TestCase):
 
 @unittest.skipUnless(TORCH_AVAILABLE, "PyTorch is not installed in this environment")
 class TestTrainerDifferentialLRAndCTCDiagnosticsTorch(unittest.TestCase):
-    """End-to-end PyTorch tests for Trainer differential LR and CTC-infeasible logging."""
-
     def test_trainer_differential_lr_and_ctc_infeasible_logging(self) -> None:
         import torch
         import torch.nn as nn
@@ -438,7 +420,6 @@ class TestTrainerDifferentialLRAndCTCDiagnosticsTorch(unittest.TestCase):
                 logger=logger,
             )
 
-            # Verify differential LR param groups on AdamW
             self.assertEqual(len(trainer.optimizer.param_groups), 2)
             self.assertAlmostEqual(trainer.optimizer.param_groups[0]["lr"], 3.0e-4)
             self.assertAlmostEqual(trainer.optimizer.param_groups[1]["lr"], 3.0e-5)
@@ -448,7 +429,6 @@ class TestTrainerDifferentialLRAndCTCDiagnosticsTorch(unittest.TestCase):
             summary = trainer.fit(loader, loader, epochs=1)
             logger.close()
 
-            # Verify metrics.json
             metrics_json = json.loads((log_dir / "metrics.json").read_text(encoding="utf-8"))
             self.assertEqual(len(metrics_json), 1)
             row = metrics_json[0]
@@ -457,7 +437,6 @@ class TestTrainerDifferentialLRAndCTCDiagnosticsTorch(unittest.TestCase):
             self.assertEqual(row["val_ctc_infeasible_samples"], 1)
             self.assertAlmostEqual(row["val_ctc_infeasible_ratio"], 0.5)
 
-            # Verify metrics.csv
             with (log_dir / "metrics.csv").open("r", encoding="utf-8", newline="") as handle:
                 csv_rows = list(csv.DictReader(handle))
             self.assertEqual(len(csv_rows), 1)

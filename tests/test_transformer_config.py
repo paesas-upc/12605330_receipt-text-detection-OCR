@@ -16,8 +16,6 @@ TRANSFORMER_CONFIG_PATH = REPO_ROOT / "configs" / "transformer.yaml"
 
 
 class TestTransformerConfig(unittest.TestCase):
-    """Verify configs/transformer.yaml loads cleanly and matches base.yaml for ablation."""
-
     def setUp(self) -> None:
         self.base_cfg = load_config(BASE_CONFIG_PATH)
         self.tx_cfg = load_config(TRANSFORMER_CONFIG_PATH)
@@ -35,7 +33,6 @@ class TestTransformerConfig(unittest.TestCase):
         self.assertIs(tx["use_bigru_after"], False)
 
     def test_transformer_config_matches_base_on_ablation_invariants(self) -> None:
-        # Data, evaluation, project, paths, backbone, and CTC settings must match base.yaml.
         self.assertEqual(self.tx_cfg["project"], self.base_cfg["project"])
         self.assertEqual(self.tx_cfg["paths"], self.base_cfg["paths"])
         self.assertEqual(self.tx_cfg["data"], self.base_cfg["data"])
@@ -48,7 +45,6 @@ class TestTransformerConfig(unittest.TestCase):
             self.base_cfg["model"]["ctc_blank_id"],
         )
 
-        # Training hyperparameters match except warmup_epochs (3 -> 5).
         tx_train = dict(self.tx_cfg["training"])
         base_train = dict(self.base_cfg["training"])
         self.assertEqual(tx_train.pop("warmup_epochs"), 5)
@@ -68,7 +64,6 @@ class TestTransformerConfig(unittest.TestCase):
         self.assertAlmostEqual(validated_model["transformer"]["dropout"], 0.1)
         self.assertIs(validated_model["transformer"]["use_bigru_after"], False)
 
-        # validate_transformer_config accepts both full config and nested transformer section.
         validated_from_full = validate_transformer_config(self.tx_cfg)
         validated_from_sub = validate_transformer_config(self.tx_cfg["model"]["transformer"])
         self.assertEqual(validated_from_full, validated_from_sub)
@@ -76,8 +71,6 @@ class TestTransformerConfig(unittest.TestCase):
 
 
 class TestTrainerForwardHelper(unittest.TestCase):
-    """Verify Trainer forward dispatch handles both (images) and (images, image_widths) models."""
-
     def test_simple_images_only_model(self) -> None:
         class _ImagesOnlyModel:
             def __init__(self) -> None:
@@ -96,7 +89,6 @@ class TestTrainerForwardHelper(unittest.TestCase):
         self.assertEqual(out, "only:img_batch")
         self.assertEqual(model.calls, ["img_batch"])
 
-        # Also verify Trainer._forward_model directly without requiring torch.
         trainer_stub = Trainer.__new__(Trainer)
         trainer_stub.model = model
         trainer_stub._model_accepts_image_widths = model_accepts_image_widths(model)
@@ -164,8 +156,6 @@ class TestTrainerForwardHelper(unittest.TestCase):
 
 @unittest.skipUnless(TORCH_AVAILABLE, "PyTorch is not installed in this environment")
 class TestTrainerPassesImageWidthsTorch(unittest.TestCase):
-    """End-to-end check that Trainer.train_one_epoch and evaluate pass image_widths when accepted."""
-
     def test_trainer_passes_image_widths_in_train_and_eval(self) -> None:
         import torch
         import torch.nn as nn

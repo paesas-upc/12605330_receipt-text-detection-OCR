@@ -22,8 +22,6 @@ from src.evaluation.metrics import _levenshtein_dp
 
 
 class _FakeTensor:
-    """Minimal PyTorch-like tensor stub to test tensor conversion without torch."""
-
     def __init__(self, array: np.ndarray) -> None:
         self._array = np.asarray(array)
 
@@ -44,7 +42,6 @@ def _make_log_probs_from_id_seqs(
     peak_prob: float = 0.96,
     time_major: bool = True,
 ) -> np.ndarray:
-    """Build synthetic CTC log-probabilities peaked at the given token ID sequences."""
     batch_size = len(id_seqs)
     max_t = max((len(seq) for seq in id_seqs), default=0)
     other_prob = (1.0 - peak_prob) / max(vocab_size - 1, 1)
@@ -54,7 +51,6 @@ def _make_log_probs_from_id_seqs(
         for t, tok_id in enumerate(seq):
             probs[b, t, :] = other_prob
             probs[b, t, tok_id] = peak_prob
-        # Pad remaining timesteps with blank (id=0)
         for t in range(len(seq), max_t):
             probs[b, t, :] = other_prob
             probs[b, t, 0] = peak_prob
@@ -76,11 +72,9 @@ class TestCTCGreedyDecode(unittest.TestCase):
         self.vocab = CharVocab.from_texts(self.samples)
 
     def test_korean_and_numeric_receipt_greedy_decode(self) -> None:
-        # Construct CTC alignments with repeats, blanks, and repeated digits ("00" in 4,500원).
         enc_0 = self.vocab.encode("아메리카노 4,500원")
         enc_1 = self.vocab.encode("합계 12,000원")
 
-        # Insert blanks between identical adjacent chars and add repeated frames
         def build_alignment(ids: list[int]) -> list[int]:
             out = [0]
             for idx in ids:
@@ -99,7 +93,6 @@ class TestCTCGreedyDecode(unittest.TestCase):
 
     def test_batch_first_and_input_lengths_masking(self) -> None:
         enc = self.vocab.encode("합계 12,000원")
-        # Append trailing garbage tokens after valid length that must be ignored.
         garbage = self.vocab.encode("아메리카노")
         full_seq = []
         for idx in enc:
@@ -136,7 +129,6 @@ class TestCTCGreedyDecode(unittest.TestCase):
         decoded = ctc_greedy_decode(tensor_like, self.vocab, input_lengths=lengths_tensor)
         self.assertEqual(decoded, ["카페라떼 5,500원", ""])
 
-        # Empty batch
         empty_batch = np.zeros((5, 0, len(self.vocab)), dtype=np.float32)
         self.assertEqual(ctc_greedy_decode(empty_batch, self.vocab), [])
 
@@ -240,7 +232,6 @@ class TestNormalizationAndMetrics(unittest.TestCase):
         fullwidth = "  ＡＢＣ\u3000１２，３００￦\t\n"
         self.assertEqual(normalize_eval_text(fullwidth), "ABC 12,300₩")
 
-        # Disable individual flags
         self.assertEqual(
             normalize_eval_text(
                 fullwidth,
@@ -299,12 +290,10 @@ class TestNormalizationAndMetrics(unittest.TestCase):
         ref = ["영수증 12,300원"]
         pred = [unicodedata.normalize("NFD", "영수증") + "   １２，３００원"]
 
-        # With default normalization, prediction matches reference exactly.
         self.assertEqual(compute_cer(pred, ref), 0.0)
         self.assertEqual(compute_wer(pred, ref), 0.0)
         self.assertEqual(evaluate_predictions(pred, ref)["exact_match"], 1.0)
 
-        # Without normalization, errors are non-zero.
         self.assertGreater(
             compute_cer(
                 pred,
@@ -317,7 +306,6 @@ class TestNormalizationAndMetrics(unittest.TestCase):
         )
 
     def test_edge_cases_empty_lists_and_empty_strings(self) -> None:
-        # Empty lists
         empty_metrics = evaluate_predictions([], [])
         self.assertEqual(
             empty_metrics,
@@ -335,13 +323,11 @@ class TestNormalizationAndMetrics(unittest.TestCase):
         self.assertEqual(compute_cer([], []), 0.0)
         self.assertEqual(compute_wer([], []), 0.0)
 
-        # Empty refs and empty preds
         both_empty = evaluate_predictions(["", "   "], ["", ""])
         self.assertEqual(both_empty["cer"], 0.0)
         self.assertEqual(both_empty["wer"], 0.0)
         self.assertEqual(both_empty["exact_match"], 1.0)
 
-        # Empty refs with non-empty pred
         empty_ref_nonempty_pred = evaluate_predictions(["합계"], [""])
         self.assertEqual(empty_ref_nonempty_pred["cer"], 1.0)
         self.assertEqual(empty_ref_nonempty_pred["wer"], 1.0)
@@ -349,13 +335,11 @@ class TestNormalizationAndMetrics(unittest.TestCase):
         self.assertEqual(empty_ref_nonempty_pred["char_edits"], 2)
         self.assertEqual(empty_ref_nonempty_pred["total_chars"], 0)
 
-        # Non-empty ref with empty pred
         nonempty_ref_empty_pred = evaluate_predictions([""], ["합계 1,000원"])
         self.assertEqual(nonempty_ref_empty_pred["cer"], 1.0)
         self.assertEqual(nonempty_ref_empty_pred["wer"], 1.0)
         self.assertEqual(nonempty_ref_empty_pred["exact_match"], 0.0)
 
-        # Mismatched lengths
         with self.assertRaises(ValueError):
             evaluate_predictions(["a"], ["a", "b"])
 

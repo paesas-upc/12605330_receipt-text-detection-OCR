@@ -32,8 +32,6 @@ BASE_CONFIG_PATH = REPO_ROOT / "configs" / "base.yaml"
 
 
 class TestConfigAndSeed(unittest.TestCase):
-    """Tests for load_config, overrides, save_config, and set_seed."""
-
     def test_load_base_config(self) -> None:
         cfg = load_config(BASE_CONFIG_PATH)
         self.assertEqual(cfg["project"]["name"], "fairshare-ocr")
@@ -54,7 +52,6 @@ class TestConfigAndSeed(unittest.TestCase):
         self.assertEqual(cfg["paths"]["output_dir"], "/tmp/custom_out")
         self.assertEqual(cfg["data"]["batch_size"], 16)
         self.assertEqual(cfg["data"]["split_mode"], "official")
-        # Non-overridden sibling keys stay intact.
         self.assertEqual(cfg["data"]["image_height"], 48)
         self.assertEqual(cfg["training"]["optimizer"], "adamw")
 
@@ -101,8 +98,6 @@ class TestConfigAndSeed(unittest.TestCase):
 
 
 class TestExperimentLogger(unittest.TestCase):
-    """Tests for ExperimentLogger CSV, JSON, and run_summary.json outputs."""
-
     def test_log_epochs_and_run_summary(self) -> None:
         cfg = load_config(BASE_CONFIG_PATH)
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -117,13 +112,11 @@ class TestExperimentLogger(unittest.TestCase):
                     total_training_time_sec=42.5,
                 )
 
-            # Verify metrics.json
             metrics_json = json.loads((log_dir / "metrics.json").read_text(encoding="utf-8"))
             self.assertEqual(len(metrics_json), 3)
             self.assertEqual(metrics_json[1]["epoch"], 2)
             self.assertAlmostEqual(metrics_json[1]["val_cer"], 0.18)
 
-            # Verify metrics.csv
             with (log_dir / "metrics.csv").open("r", encoding="utf-8", newline="") as handle:
                 rows = list(csv.DictReader(handle))
             self.assertEqual(len(rows), 3)
@@ -131,7 +124,6 @@ class TestExperimentLogger(unittest.TestCase):
             self.assertAlmostEqual(float(rows[1]["val_cer"]), 0.18)
             self.assertIn("timestamp", rows[0])
 
-            # Verify run_summary.json
             summary = json.loads(summary_path.read_text(encoding="utf-8"))
             self.assertEqual(summary["epochs_completed"], 3)
             self.assertEqual(summary["best_epoch"], 2)
@@ -159,8 +151,6 @@ class TestExperimentLogger(unittest.TestCase):
 
 
 class TestCheckpointManager(unittest.TestCase):
-    """Tests for CheckpointManager save/load, best/latest/periodic checkpoints."""
-
     def test_save_and_load_latest_best_and_periodic(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             ckpt_dir = Path(tmpdir) / "checkpoints"
@@ -215,7 +205,6 @@ class TestCheckpointManager(unittest.TestCase):
             self.assertEqual(periodic["epoch"], 2)
             self.assertEqual(latest["epochs_without_improvement"], 1)
 
-            # Verify restore_checkpoint_state with a simple stateful stub.
             class _StubModule:
                 def __init__(self) -> None:
                     self.loaded = None
@@ -237,10 +226,7 @@ class TestCheckpointManager(unittest.TestCase):
 
 
 class TestLRScheduleHelper(unittest.TestCase):
-    """Tests for pure-Python warmup + cosine LR schedule math."""
-
     def test_warmup_and_cosine_decay(self) -> None:
-        # 10 total epochs, 3 warmup epochs
         f0 = compute_warmup_cosine_lr_factor(0, total_epochs=10, warmup_epochs=3, min_lr_ratio=0.01)
         f1 = compute_warmup_cosine_lr_factor(1, total_epochs=10, warmup_epochs=3, min_lr_ratio=0.01)
         f2 = compute_warmup_cosine_lr_factor(2, total_epochs=10, warmup_epochs=3, min_lr_ratio=0.01)
@@ -256,8 +242,6 @@ class TestLRScheduleHelper(unittest.TestCase):
 
 
 class TestCLIHelp(unittest.TestCase):
-    """Subprocess tests ensuring train.py and evaluate.py --help work without torch."""
-
     def test_train_cli_help(self) -> None:
         proc = subprocess.run(
             [sys.executable, str(REPO_ROOT / "scripts" / "train.py"), "--help"],
@@ -299,8 +283,6 @@ class TestCLIHelp(unittest.TestCase):
 
 @unittest.skipUnless(TORCH_AVAILABLE, "PyTorch is not installed in this environment")
 class TestTrainerSmoke(unittest.TestCase):
-    """End-to-end Trainer smoke test on synthetic batches when PyTorch is available."""
-
     def test_trainer_fit_and_resume_smoke(self) -> None:
         import torch
         import torch.nn as nn

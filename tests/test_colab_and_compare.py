@@ -121,8 +121,6 @@ def _create_synthetic_run(
 
 
 class TestCompareRuns(unittest.TestCase):
-    """Tests for scripts/compare_runs.py."""
-
     def test_cli_help_exits_zero(self) -> None:
         proc = subprocess.run(
             [sys.executable, str(REPO_ROOT / "scripts" / "compare_runs.py"), "--help"],
@@ -225,7 +223,6 @@ class TestCompareRuns(unittest.TestCase):
             self.assertTrue(json_out.is_file())
 
             md_text = md_out.read_text(encoding="utf-8")
-            # Table headers & run rows
             self.assertIn("| Run | Model Head | Split Mode | Params | Train Time | Best Val CER | Best Val WER | Test CER | Test WER | Exact Match |", md_text)
             self.assertIn("baseline_bigru_receipt_disjoint", md_text)
             self.assertIn("proposed_transformer_receipt_disjoint", md_text)
@@ -235,7 +232,6 @@ class TestCompareRuns(unittest.TestCase):
             self.assertIn("15.10%", md_text)
             self.assertIn("64.00%", md_text)
 
-            # KORIE published baselines and comparability footnote
             self.assertIn("PaddleOCR", md_text)
             self.assertIn("15.84%", md_text)
             self.assertIn("26.73%", md_text)
@@ -245,7 +241,6 @@ class TestCompareRuns(unittest.TestCase):
             self.assertIn("official crop-level split", md_text)
             self.assertIn("receipt_disjoint", md_text)
 
-            # JSON summary matches eval_colab.ipynb expectations
             payload = json.loads(json_out.read_text(encoding="utf-8"))
             self.assertIn("runs", payload)
             self.assertEqual(len(payload["runs"]), 2)
@@ -258,7 +253,6 @@ class TestCompareRuns(unittest.TestCase):
             self.assertEqual(rec_a["params_total"], 13_500_000)
             self.assertAlmostEqual(rec_a["test_cer"], 0.1510, places=5)
 
-            # Top-K error extraction: top 2 sorted descending by CER, exact match excluded
             top_errs = rec_a["top_errors"]
             self.assertEqual(len(top_errs), 2)
             self.assertEqual(top_errs[0]["receipt_id"], "r003")
@@ -269,7 +263,6 @@ class TestCompareRuns(unittest.TestCase):
                 for key in ("cer", "reference", "prediction", "receipt_id"):
                     self.assertIn(key, err)
 
-            # Fallback run_b inferred best_val_cer/wer and train_time_sec from metrics history
             self.assertEqual(rec_b["model_head"], "transformer")
             self.assertAlmostEqual(rec_b["best_val_cer"], 0.1210, places=5)
             self.assertAlmostEqual(rec_b["train_time_sec"], 245.0, places=4)
@@ -297,8 +290,6 @@ class TestCompareRuns(unittest.TestCase):
 
 
 class TestColabNotebooks(unittest.TestCase):
-    """Validation tests for notebooks/train_colab.ipynb and notebooks/eval_colab.ipynb."""
-
     def _load_notebook(self, path: Path) -> dict:
         self.assertTrue(path.is_file(), msg=f"Notebook missing: {path}")
         nb = json.loads(path.read_text(encoding="utf-8"))
@@ -370,7 +361,6 @@ class TestColabNotebooks(unittest.TestCase):
                 msg=f"Referenced repo file does not exist: {ref}",
             )
 
-        # Verify every scripts/*.py and configs/*.yaml mentioned in the notebook exists in repo.
         for match in re.findall(r"(?:scripts/[A-Za-z0-9_]+\.py|configs/[A-Za-z0-9_]+\.yaml)", combined):
             self.assertTrue(
                 (REPO_ROOT / match).is_file(),
@@ -400,7 +390,6 @@ class TestColabNotebooks(unittest.TestCase):
                 msg=f"{EVAL_NOTEBOOK.name} references non-existent file: {match}",
             )
 
-        # Verify compare_runs.py flags used in eval_colab.ipynb are accepted by build_parser().
         parser = compare_runs.build_parser()
         parsed = parser.parse_args(
             [

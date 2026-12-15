@@ -25,8 +25,6 @@ KORIE_IE_TEST_FILE_ID = "107ckPQ59gda7172Ls_iiEg5JomWhLtVA"
 
 
 class _StubOCRPredictor:
-    """CPU-only stub mimicking ReceiptOCRPredictor.predict_receipt without torch."""
-
     def __init__(self, fake_lines: list[str]) -> None:
         self._fake_lines = fake_lines
 
@@ -115,8 +113,6 @@ def _write_synthetic_ie_dataset(ie_dir: Path) -> None:
 
 
 class TestPredictReceiptCLI(unittest.TestCase):
-    """Tests for scripts/predict_receipt.py."""
-
     def test_cli_help_exits_zero(self) -> None:
         proc = subprocess.run(
             [sys.executable, str(PREDICT_SCRIPT), "--help"],
@@ -174,8 +170,6 @@ class TestPredictReceiptCLI(unittest.TestCase):
 
 
 class TestEvalIECLI(unittest.TestCase):
-    """Tests for scripts/eval_ie.py."""
-
     def test_cli_help_exits_zero(self) -> None:
         proc = subprocess.run(
             [sys.executable, str(EVAL_IE_SCRIPT), "--help"],
@@ -259,8 +253,6 @@ class TestEvalIECLI(unittest.TestCase):
 
 
 class TestIEAndE2EColabNotebook(unittest.TestCase):
-    """Validation tests for notebooks/ie_and_e2e_colab.ipynb."""
-
     @staticmethod
     def _strip_notebook_magics(source: str) -> str:
         cleaned: list[str] = []
@@ -304,7 +296,6 @@ class TestIEAndE2EColabNotebook(unittest.TestCase):
         self.assertGreater(code_cell_count, 0)
         combined = "\n".join(all_sources)
 
-        # Required references & exact KORIE IE Test Google Drive file ID.
         self.assertIn(KORIE_IE_TEST_FILE_ID, combined)
         for ref in (
             "requirements.txt",
@@ -319,14 +310,12 @@ class TestIEAndE2EColabNotebook(unittest.TestCase):
                 msg=f"Referenced repo file does not exist: {ref}",
             )
 
-        # Verify every scripts/*.py and configs/*.yaml mentioned in the notebook exists.
         for match in re.findall(r"(?:scripts/[A-Za-z0-9_]+\.py|configs/[A-Za-z0-9_]+\.yaml)", combined):
             self.assertTrue(
                 (REPO_ROOT / match).is_file(),
                 msg=f"{IE_E2E_NOTEBOOK.name} references non-existent file: {match}",
             )
 
-        # Verify CLI flags used in the notebook are accepted by build_parser().
         ie_args = eval_ie.build_parser().parse_args(
             [
                 "--ie-dir",

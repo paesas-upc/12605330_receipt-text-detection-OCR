@@ -28,12 +28,9 @@ def _create_dummy_image(path: Path, size: tuple[int, int] = (32, 16)) -> None:
 
 
 class TestKorieInspect(unittest.TestCase):
-    """Test suite for src.data.korie_inspect and scripts.inspect_korie."""
-
     def test_valid_split_dir_layout_passes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "korie"
-            # train: 2 receipts, 3 crops
             _create_dummy_image(root / "train" / "images" / "r001_crop_01.png")
             _create_dummy_image(root / "train" / "images" / "r001_crop_02.png")
             _create_dummy_image(root / "train" / "images" / "r002_crop_01.png")
@@ -49,14 +46,12 @@ class TestKorieInspect(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            # val: 1 receipt, 1 crop (delimited gt.txt)
             _create_dummy_image(root / "val" / "images" / "r003_crop_01.png")
             (root / "val" / "gt.txt").write_text(
                 "images/r003_crop_01.png\t카페라떼\n",
                 encoding="utf-8",
             )
 
-            # test: 1 receipt, 1 crop
             _create_dummy_image(root / "test" / "images" / "r004_crop_01.png")
             (root / "test" / "gt.txt").write_text(
                 "images/r004_crop_01.png\t12,000\n",
@@ -130,7 +125,6 @@ class TestKorieInspect(unittest.TestCase):
         nfd_sample = unicodedata.normalize("NFD", "영수증")
         vocab = compute_vocab_stats([nfc_sample, nfd_sample, "   ", None])
 
-        # Both "영수증 1500원" and NFD("영수증") normalize to NFC Hangul syllables
         self.assertEqual(vocab.nfc_changed_samples, 1)
         self.assertEqual(vocab.min_length, 3)
         self.assertEqual(vocab.max_length, 9)
@@ -174,7 +168,6 @@ class TestKorieInspect(unittest.TestCase):
             missing_dir = Path(tmp) / "does_not_exist"
             json_out = Path(tmp) / "out" / "report.json"
 
-            # Missing directory with --strict returns 1 and writes JSON
             rc = cli_main(["--data-dir", str(missing_dir), "--json-out", str(json_out), "--strict"])
             self.assertEqual(rc, 1)
             self.assertTrue(json_out.is_file())
@@ -182,11 +175,9 @@ class TestKorieInspect(unittest.TestCase):
             self.assertFalse(payload["exists"])
             self.assertFalse(payload["passed"])
 
-            # --print-download-info returns 0 and includes official GitHub URL
             self.assertEqual(cli_main(["--print-download-info"]), 0)
             self.assertIn(KORIE_GITHUB_URL, get_download_instructions(missing_dir))
 
-            # Summary formatting works on missing report
             summary = format_summary(inspect_korie_dataset(missing_dir))
             self.assertIn("FAIL", summary)
 
@@ -204,7 +195,6 @@ class TestKorieInspect(unittest.TestCase):
             root = Path(tmp) / "korie"
             ocr_root = root / "ocr"
 
-            # train: 2 crops from IMG00001
             _create_dummy_image(ocr_root / "train" / "IMG00001_MerchantAddress.jpg")
             (ocr_root / "train" / "IMG00001_MerchantAddress.txt").write_text(
                 "서울특별시 강남구\n", encoding="utf-8"
@@ -214,19 +204,16 @@ class TestKorieInspect(unittest.TestCase):
                 "8801234567890", encoding="utf-8"
             )
 
-            # val: 1 crop from IMG00002
             _create_dummy_image(ocr_root / "val" / "IMG00002_Sub_Total_after_discount.jpg")
             (ocr_root / "val" / "IMG00002_Sub_Total_after_discount.txt").write_text(
                 "15,000원", encoding="utf-8"
             )
 
-            # test: 1 crop from IMG00003
             _create_dummy_image(ocr_root / "test" / "IMG00003_TransactionDate.jpg")
             (ocr_root / "test" / "IMG00003_TransactionDate.txt").write_text(
                 "2025-01-15", encoding="utf-8"
             )
 
-            # Both <root> (containing ocr/) and <root>/ocr directly should succeed
             for target in (root, ocr_root):
                 report = inspect_korie_dataset(target, expected_receipts=3)
                 self.assertTrue(report.exists)

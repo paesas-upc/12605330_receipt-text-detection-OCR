@@ -30,7 +30,6 @@ def _make_upright_receipt_image(
     line_ys: tuple[int, ...] = (60, 170, 290),
     line_height: int = 24,
 ) -> Image.Image:
-    """Create a synthetic upright receipt image with crisp horizontal text bars."""
     img = Image.new("RGB", (width, height), color=(252, 252, 252))
     draw = ImageDraw.Draw(img)
     for y in line_ys:
@@ -39,14 +38,8 @@ def _make_upright_receipt_image(
 
 
 def _save_exif_rotated_receipt(path: Path) -> tuple[int, int]:
-    """Save a synthetic receipt rotated 90 deg CCW with EXIF Orientation=6 (Rotate 90 CW).
-
-    When loaded without EXIF transposition the image is landscape (440x300) with vertical
-    bars; after PIL.ImageOps.exif_transpose it is restored to portrait (300x440) with
-    horizontal bars.
-    """
     upright = _make_upright_receipt_image(width=300, height=440)
-    # Rotate 90 degrees CCW so stored raw pixels need a 90 deg CW turn (EXIF value 6).
+    # Rotate 90 deg CCW so raw pixels need a 90 deg CW turn (EXIF Orientation=6).
     stored_rotated = upright.transpose(Image.Transpose.ROTATE_90)
     exif = stored_rotated.getexif()
     exif[_EXIF_ORIENTATION_TAG] = 6
@@ -55,8 +48,6 @@ def _save_exif_rotated_receipt(path: Path) -> tuple[int, int]:
 
 
 class _StubEasyOCRReader:
-    """Lightweight stub mimicking easyocr.Reader.readtext without installing easyocr/torch."""
-
     def __init__(self, fake_detections: list[tuple[list[list[float]], str, float]]) -> None:
         self._fake_detections = fake_detections
 
@@ -71,8 +62,6 @@ class _StubEasyOCRReader:
 
 
 class TestPersonalLabelingCLI(unittest.TestCase):
-    """CLI smoke tests for auto_label_receipts.py and review_labels.py."""
-
     def test_auto_label_cli_help_exits_zero(self) -> None:
         proc = subprocess.run(
             [sys.executable, str(AUTO_LABEL_SCRIPT), "--help"],
@@ -144,8 +133,6 @@ class TestPersonalLabelingCLI(unittest.TestCase):
 
 
 class TestAutoLabelReceipts(unittest.TestCase):
-    """Functional tests for auto_label_receipts.py."""
-
     def test_projection_backend_and_exif_rotated_receipt(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp = Path(tmpdir)
@@ -159,7 +146,6 @@ class TestAutoLabelReceipts(unittest.TestCase):
             rotated_path = raw_dir / "phone_exif_02.jpg"
             expected_size = _save_exif_rotated_receipt(rotated_path)
 
-            # Verify raw stored file is transposed, while loader fixes EXIF orientation.
             with Image.open(rotated_path) as raw_img:
                 self.assertEqual(raw_img.size, (expected_size[1], expected_size[0]))
             oriented = auto_label_receipts.load_oriented_rgb_image(rotated_path)
@@ -207,7 +193,6 @@ class TestAutoLabelReceipts(unittest.TestCase):
                 self.assertTrue(txt_path.is_file())
                 self.assertEqual(txt_path.read_text(encoding="utf-8"), "")
                 with Image.open(crop_path) as crop_img:
-                    # Horizontal line strips must be wider than tall after EXIF fix.
                     self.assertGreater(crop_img.width, crop_img.height)
 
     def test_auto_backend_falls_back_to_projection_when_easyocr_missing(self) -> None:
@@ -241,18 +226,13 @@ class TestAutoLabelReceipts(unittest.TestCase):
             raw_dir.mkdir()
             _make_upright_receipt_image().save(raw_dir / "edeka_01.jpg")
 
-            # Intentionally unsorted + includes low-confidence and too-short noise boxes.
+            # Intentionally unsorted + includes low-confidence (< 0.20) and too-short (< 10px) boxes.
             stub_reader = _StubEasyOCRReader(
                 [
-                    # Bottom row right column
                     ([[180, 285], [270, 285], [270, 315], [180, 315]], "3,50 €", 0.94),
-                    # Bottom row left column
                     ([[30, 285], [160, 285], [160, 315], [30, 315]], "Süßgebäck", 0.88),
-                    # Top row
                     ([[35, 55], [260, 55], [260, 88], [35, 88]], "Bäckerei Müller Straße", 0.97),
-                    # Filtered out: confidence < 0.20
                     ([[35, 165], [200, 165], [200, 195], [35, 195]], "noise", 0.12),
-                    # Filtered out: height < 10
                     ([[35, 220], [180, 220], [180, 226], [35, 226]], "tiny", 0.99),
                 ]
             )
@@ -290,8 +270,6 @@ class TestAutoLabelReceipts(unittest.TestCase):
 
 
 class TestReviewStore(unittest.TestCase):
-    """Tests for ReviewStore persistence, UTF-8 German roundtrip, and HTTP API."""
-
     def _create_sample_crops_dir(self, crops_dir: Path) -> None:
         crops_dir.mkdir(parents=True, exist_ok=True)
         manifest = [
@@ -349,7 +327,6 @@ class TestReviewStore(unittest.TestCase):
             )
             self.assertEqual(store.get_next_index(), 0)
 
-            # 1) Approve index 0 with German umlauts, ß, and €
             german_text_0 = "Bäckerei Großmütter — Brötchen 3,50 €"
             updated_0 = store.approve(0, german_text_0)
             self.assertEqual(updated_0["status"], "approved")
@@ -360,7 +337,6 @@ class TestReviewStore(unittest.TestCase):
             )
             self.assertEqual(store.get_next_index(start_after=0), 1)
 
-            # 2) Skip junk box at index 1
             skipped_1 = store.skip(1)
             self.assertEqual(skipped_1["status"], "skipped")
             self.assertEqual(
@@ -373,17 +349,14 @@ class TestReviewStore(unittest.TestCase):
             )
             self.assertEqual(store.get_next_index(start_after=1), 2)
 
-            # 3) Go back and edit index 0 (simulating Prev -> edit -> Enter)
             edited_text_0 = "Äpfel Öl Übersee Straße 4,99 €"
             store.approve(0, edited_text_0)
             self.assertEqual(
                 (crops_dir / "lidl_01_000.txt").read_text(encoding="utf-8"),
                 edited_text_0,
             )
-            # Next pending after index 0 should jump over skipped index 1 to pending index 2.
             self.assertEqual(store.get_next_index(start_after=0), 2)
 
-            # 4) Reload into a fresh ReviewStore instance -> verify full persistence
             reloaded = review_labels.ReviewStore(crops_dir)
             reloaded.load()
             self.assertEqual(
@@ -397,7 +370,6 @@ class TestReviewStore(unittest.TestCase):
             self.assertEqual(reloaded.get_record(2)["status"], "pending")
             self.assertEqual(reloaded.get_next_index(), 2)
 
-            # 5) Approve final item -> no pending items left
             reloaded.approve(2, "Gesamtbetrag 12,99 €")
             self.assertIsNone(reloaded.get_next_index())
             self.assertEqual(
@@ -422,7 +394,6 @@ class TestReviewStore(unittest.TestCase):
             self.assertEqual(records[0]["status"], "pending")
             self.assertTrue((crops_dir / "draft_manifest.json").is_file())
 
-            # Path traversal outside crops_dir must be rejected.
             secret = Path(tmpdir) / "secret.txt"
             secret.write_text("do not read", encoding="utf-8")
             with self.assertRaises(FileNotFoundError):

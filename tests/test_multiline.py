@@ -39,7 +39,6 @@ def _make_banded_image(
     gradient: int = 0,
     x_margin: int = 8,
 ) -> Image.Image:
-    """Create a grayscale synthetic receipt crop with horizontal ink bands."""
     arr = np.full((height, width), bg, dtype=np.float32)
     if gradient != 0:
         ramp = np.linspace(0.0, float(gradient), height, dtype=np.float32)[:, None]
@@ -52,7 +51,6 @@ def _make_banded_image(
 
 
 def _make_single_line_image(width: int = 160, height: int = 40) -> Image.Image:
-    """Create a landscape single-line synthetic crop."""
     img = Image.new("RGB", (width, height), color=(250, 250, 250))
     draw = ImageDraw.Draw(img)
     draw.rectangle((10, 10, width - 10, height - 10), fill=(30, 30, 30))
@@ -60,8 +58,6 @@ def _make_single_line_image(width: int = 160, height: int = 40) -> Image.Image:
 
 
 class TestCtcMinLengthAndCandidate(unittest.TestCase):
-    """Tests for ctc_min_length and is_multiline_candidate."""
-
     def test_ctc_min_length(self) -> None:
         self.assertEqual(ctc_min_length(""), 0)
         self.assertEqual(ctc_min_length("a"), 1)
@@ -72,24 +68,17 @@ class TestCtcMinLengthAndCandidate(unittest.TestCase):
         self.assertEqual(ctc_min_length("001 002"), 9)
 
     def test_is_multiline_candidate_portrait_and_ctc(self) -> None:
-        # Landscape single-line crop with plenty of width -> False
         self.assertFalse(is_multiline_candidate(200, 40, "12,500원"))
-        # Portrait with 2+ whitespace tokens -> True
         self.assertTrue(is_multiline_candidate(80, 200, "1,000 2,000"))
-        # Portrait with single short token that fits CTC -> False
         # scaled_width = round(40 * 48 / 60) = 32 -> seq_len = ceil(32/4) = 8 >= ctc_min_length("12")=2
         self.assertFalse(is_multiline_candidate(40, 60, "12"))
-        # Landscape crop that is still CTC-infeasible -> True
-        # scaled_width = round(60 * 48 / 48) = 60 -> seq_len = ceil(60/4) = 15 < ctc_min_length("000000000")=17
+        # scaled_width = 60 -> seq_len = 15 < ctc_min_length("000000000")=17
         self.assertTrue(is_multiline_candidate(60, 48, "000000000"))
-        # Degenerate dimensions -> False
         self.assertFalse(is_multiline_candidate(0, 48, "1 2"))
         self.assertFalse(is_multiline_candidate(48, 0, "1 2"))
 
 
 class TestDetectHorizontalLineBands(unittest.TestCase):
-    """Tests for detect_horizontal_line_bands."""
-
     def test_detects_clean_synthetic_bands(self) -> None:
         img = _make_banded_image(100, 150, [(10, 30), (60, 80), (110, 130)])
         bands = detect_horizontal_line_bands(img, min_line_height=6, min_gap=2, pad=2)
@@ -125,8 +114,6 @@ class TestDetectHorizontalLineBands(unittest.TestCase):
 
 
 class TestSplitMultilineCrop(unittest.TestCase):
-    """Tests for split_multiline_crop matched vs mismatched behavior."""
-
     def test_matched_split_returns_crops_and_tokens(self) -> None:
         img = _make_banded_image(120, 180, [(12, 34), (72, 94), (132, 154)])
         result = split_multiline_crop(img, "1,000 2,500 3,000")
@@ -140,17 +127,12 @@ class TestSplitMultilineCrop(unittest.TestCase):
 
     def test_mismatched_band_count_returns_none(self) -> None:
         img = _make_banded_image(120, 180, [(12, 34), (72, 94), (132, 154)])
-        # 3 bands vs 2 tokens -> None
         self.assertIsNone(split_multiline_crop(img, "1,000 2,500"))
-        # 3 bands vs 4 tokens -> None
         self.assertIsNone(split_multiline_crop(img, "1,000 2,500 3,000 4,000"))
-        # Single token -> None
         self.assertIsNone(split_multiline_crop(img, "1,000"))
 
 
 class TestSampleRecordBackwardCompatibility(unittest.TestCase):
-    """Tests for SampleRecord optional field_type & source_type."""
-
     def test_field_type_auto_inferred_and_source_type_default(self) -> None:
         rec = SampleRecord(
             image_path="ocr/train/IMG00001_Item_Unit_Price.jpg",
@@ -190,8 +172,6 @@ class TestSampleRecordBackwardCompatibility(unittest.TestCase):
 
 
 class TestExpandMultilineRecords(unittest.TestCase):
-    """Tests for expand_multiline_records."""
-
     def test_expand_preserves_single_splits_matched_and_handles_unmatched(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_path = Path(tmpdir)
@@ -246,7 +226,6 @@ class TestExpandMultilineRecords(unittest.TestCase):
                 with Image.open(r.image_path) as saved:
                     self.assertEqual(saved.width, 110)
 
-            # Now test keep_unmatched=True
             expanded_keep, stats_keep = expand_multiline_records(
                 records, tmp_path / "split_crops_keep", keep_unmatched=True
             )
@@ -258,8 +237,6 @@ class TestExpandMultilineRecords(unittest.TestCase):
 
 
 class TestPrepareSplitsCLIMultiline(unittest.TestCase):
-    """End-to-end test for scripts/prepare_splits.py --split-multiline."""
-
     def test_prepare_splits_cli_split_multiline_preserves_disjointness(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_path = Path(tmpdir)
@@ -267,11 +244,6 @@ class TestPrepareSplitsCLIMultiline(unittest.TestCase):
             for split in ("train", "val", "test"):
                 (data_dir / "ocr" / split).mkdir(parents=True, exist_ok=True)
 
-            # Build 10 synthetic receipts with real JPEG crops:
-            # - 1 single-line crop in train
-            # - 1 matched 2-line crop in train
-            # - 1 unmatched crop (3 bands, 2 tokens) in val
-            # - 1 single-line crop in test
             for idx in range(1, 11):
                 rid = f"IMG{idx:05d}"
 
@@ -337,7 +309,6 @@ class TestPrepareSplitsCLIMultiline(unittest.TestCase):
                 )
 
     def test_prepare_splits_relative_data_dir_resolves_images(self) -> None:
-        """Regression test: relative --data-dir must not double-prefix image paths."""
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_path = Path(tmpdir)
             data_dir = tmp_path / "data" / "korie"

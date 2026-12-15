@@ -34,10 +34,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 class TestTransformsGeometry(unittest.TestCase):
-    """Verify aspect-ratio resize, right-padding, channel conversion, and normalization."""
-
     def test_resize_and_pad_preserves_aspect_ratio_and_right_pads(self) -> None:
-        # 100x50 image scaled to height=48 -> width=96, right-padded to 384 with 255
         img = Image.new("RGB", (100, 50), color=(20, 40, 60))
         padded, valid_width = resize_and_pad_pil(
             img,
@@ -52,12 +49,10 @@ class TestTransformsGeometry(unittest.TestCase):
         self.assertEqual(padded.mode, "RGB")
 
         arr = np.asarray(padded)
-        # Left region contains image pixels; right region is solid pad_value=255
         self.assertTrue(np.all(arr[:, :valid_width, 0] < 100))
         self.assertTrue(np.all(arr[:, valid_width:, :] == 255))
 
     def test_resize_caps_width_at_max_image_width(self) -> None:
-        # 1000x50 image scaled to height=48 -> raw width=960, capped at 384
         img = Image.new("RGB", (1000, 50), color=(10, 20, 30))
         resized, valid_width = resize_and_pad_pil(
             img,
@@ -125,13 +120,10 @@ class TestTransformsGeometry(unittest.TestCase):
 
 
 class TestKorieOCRDatasetAndCollate(unittest.TestCase):
-    """Verify KorieOCRDataset indexing and ctc_collate_fn batching."""
-
     def setUp(self) -> None:
         self._tmpdir = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self._tmpdir.name)
 
-        # Create 3 synthetic receipt crop images with distinct aspect ratios
         specs = [
             ("IMG00001_Total.png", (60, 48), (10, 10, 10), "12,500원", "IMG00001"),
             ("IMG00001_Store.png", (180, 48), (30, 50, 70), "스타벅스 강남점", "IMG00001"),
@@ -192,7 +184,6 @@ class TestKorieOCRDatasetAndCollate(unittest.TestCase):
         dataset = KorieOCRDataset(records=self.records, vocab=self.vocab, transform=tf)
         sample = dataset[0]
         self.assertEqual(sample["image"].shape, (3, 48, 384))
-        # Valid unpadded width is still accurately recovered from original dimensions
         self.assertEqual(sample["image_width"], 60)
 
     def test_ctc_collate_fn_dynamic_batch_width(self) -> None:
@@ -210,7 +201,6 @@ class TestKorieOCRDatasetAndCollate(unittest.TestCase):
             set(batch.keys()),
             {"images", "image_widths", "targets", "target_lengths", "texts", "receipt_ids", "image_paths"},
         )
-        # Dynamic max width in batch is 180
         self.assertEqual(batch["images"].shape, (3, 3, 48, 180))
         self.assertEqual(batch["image_widths"].tolist(), [60, 180, 120])
 
@@ -221,13 +211,11 @@ class TestKorieOCRDatasetAndCollate(unittest.TestCase):
         self.assertEqual(batch["receipt_ids"], ["IMG00001", "IMG00001", "IMG00002"])
         self.assertEqual(batch["image_paths"], [r.image_path for r in self.records])
 
-        # Verify right-padding in sample 0 (width=60 -> cols 60..179 match white normalized fill)
         pad_fill = normalized_pad_values(pad_value=255, channels=3)
         img0 = np.asarray(batch["images"][0])
         for c in range(3):
             self.assertTrue(np.allclose(img0[c, :, 60:], pad_fill[c], atol=1e-5))
 
-        # Verify concatenated CTC targets decode back to each sample's text
         flat_targets = batch["targets"].tolist()
         offset = 0
         for text, length in zip(batch["texts"], expected_lengths):
@@ -265,7 +253,6 @@ class TestKorieOCRDatasetAndCollate(unittest.TestCase):
         splits = {"train": self.records[:2], "val": self.records[2:]}
 
         if not TORCH_AVAILABLE:
-            # Verify graceful fallback when torch is absent (e.g. local Python 3.14)
             with self.assertRaises(ImportError):
                 create_dataloaders(cfg, splits, self.vocab)
         else:

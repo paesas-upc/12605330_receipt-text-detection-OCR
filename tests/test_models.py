@@ -32,8 +32,6 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 class _StubParam:
-    """Minimal parameter stub for pure-Python count_parameters testing."""
-
     def __init__(self, size: int, requires_grad: bool = True) -> None:
         self._size = size
         self.requires_grad = requires_grad
@@ -43,8 +41,6 @@ class _StubParam:
 
 
 class _StubModel:
-    """Minimal model stub exposing .parameters()."""
-
     def __init__(self, params: list[_StubParam]) -> None:
         self._params = params
 
@@ -53,8 +49,6 @@ class _StubModel:
 
 
 class TestBackboneWidthMath(unittest.TestCase):
-    """Verify pure-Python backbone width math for CTC input_lengths."""
-
     def test_multiples_of_four_preserve_w_over_4(self) -> None:
         cases = {4: 1, 8: 2, 16: 4, 96: 24, 128: 32, 256: 64, 384: 96}
         for width, expected in cases.items():
@@ -100,8 +94,6 @@ class TestBackboneWidthMath(unittest.TestCase):
 
 
 class TestModelConfigAndUtils(unittest.TestCase):
-    """Verify config validation, transformer head validation, and parameter counting."""
-
     def setUp(self) -> None:
         with (REPO_ROOT / "configs" / "base.yaml").open("r", encoding="utf-8") as fh:
             self.base_cfg = yaml.safe_load(fh)
@@ -164,7 +156,6 @@ class TestModelConfigAndUtils(unittest.TestCase):
             },
         )
 
-        # Flat model dict with transformer fields (no nested "transformer" key)
         flat_t_cfg = {
             "backbone": "resnet18",
             "sequence_head": "Transformer",
@@ -185,7 +176,6 @@ class TestModelConfigAndUtils(unittest.TestCase):
         self.assertEqual(flat_params["transformer"]["bigru_hidden_dim"], 128)
         self.assertEqual(flat_params["transformer"]["bigru_layers"], 2)
 
-        # Invalid transformer config inside model config raises ValueError
         bad_t_cfg = copy.deepcopy(cfg)
         bad_t_cfg["model"]["transformer"]["d_model"] = 250  # not divisible by nhead=4
         with self.assertRaises(ValueError):
@@ -261,8 +251,6 @@ class TestModelConfigAndUtils(unittest.TestCase):
 
 
 class TestTransformerConfigAndMasks(unittest.TestCase):
-    """Pure-Python tests for Transformer config validation and padding masks."""
-
     def test_validate_transformer_config_defaults_and_unwrapping(self) -> None:
         defaults = validate_transformer_config(None)
         self.assertEqual(
@@ -380,8 +368,6 @@ class TestTransformerConfigAndMasks(unittest.TestCase):
     "PyTorch and torchvision are required for forward/backward model tests",
 )
 class TestOCRModelTorch(unittest.TestCase):
-    """Full PyTorch forward/backward shape, stride, and gradient tests."""
-
     def test_resnet18_backbone_strides_and_shapes(self) -> None:
         import torch
 
@@ -437,11 +423,9 @@ class TestOCRModelTorch(unittest.TestCase):
         expected_t = compute_backbone_output_width(192)
         self.assertEqual(tuple(log_probs.shape), (expected_t, 2, vocab_size))
 
-        # Verify valid log-probabilities along class dimension
         probs_sum = log_probs.exp().sum(dim=-1)
         self.assertTrue(torch.allclose(probs_sum, torch.ones_like(probs_sum), atol=1e-5))
 
-        # Compute CTC loss and verify gradients flow end-to-end
         input_lengths = model.compute_output_widths(
             image_widths,
             max_output_width=log_probs.shape[0],
@@ -563,7 +547,6 @@ class TestOCRModelTorch(unittest.TestCase):
         images = torch.randn(2, 3, 48, 192)
         image_widths = torch.tensor([120, 192], dtype=torch.long)
 
-        # Both model(images) and model(images, image_widths=...) must work
         log_probs_unmasked = transformer_model(images)
         log_probs = transformer_model(images, image_widths=image_widths)
         expected_t = compute_backbone_output_width(192)

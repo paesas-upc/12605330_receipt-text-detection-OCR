@@ -23,8 +23,6 @@ from src.parsing import (
 
 
 class TestSchemaAndNumbers(unittest.TestCase):
-    """Tests for ReceiptItem, ParsedReceipt, and parse_number."""
-
     def test_parse_number_korean_and_european(self) -> None:
         self.assertEqual(parse_number("1,500"), 1500.0)
         self.assertEqual(parse_number("12,000원"), 12000.0)
@@ -100,8 +98,6 @@ class TestSchemaAndNumbers(unittest.TestCase):
 
 
 class TestRuleBasedReceiptParser(unittest.TestCase):
-    """Tests for RuleBasedReceiptParser on Korean and European/English receipts."""
-
     def setUp(self) -> None:
         self.parser = RuleBasedReceiptParser()
 
@@ -260,8 +256,6 @@ class TestRuleBasedReceiptParser(unittest.TestCase):
 
 
 class TestQwenReceiptParser(unittest.TestCase):
-    """Tests for QwenReceiptParser prompt, JSON extraction, mock generation, and fallback."""
-
     def test_default_model_id_and_prompt(self) -> None:
         self.assertEqual(DEFAULT_QWEN_MODEL_ID, "Qwen/Qwen2.5-3B-Instruct")
         messages = build_extraction_prompt(["스타벅스", "아메리카노 4,500", "합계 4,500"])
@@ -349,13 +343,10 @@ class TestQwenReceiptParser(unittest.TestCase):
 
 
 class TestKorieIEEvaluation(unittest.TestCase):
-    """Tests for load_korie_ie_annotations and evaluate_structured_extraction."""
-
     def test_load_korie_annotations_file_and_directory(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_path = Path(tmpdir)
 
-            # 1. Directory with two per-receipt JSON files (flat KORIE + entity-list).
             dir_path = tmp_path / "ie_dir"
             dir_path.mkdir()
 
@@ -399,7 +390,6 @@ class TestKorieIEEvaluation(unittest.TestCase):
             self.assertEqual(loaded_dir[1]["items"][0]["total_price"], 3000.0)
             self.assertTrue(len(loaded_dir[1]["lines"]) > 0)
 
-            # 2. Single JSON file containing a list of receipts.
             list_file = tmp_path / "all_ie.json"
             list_file.write_text(
                 json.dumps([sample_flat, sample_entities], ensure_ascii=False),
@@ -450,7 +440,6 @@ class TestKorieIEEvaluation(unittest.TestCase):
         self.assertAlmostEqual(perfect_metrics["per_field_f1"]["total"], 1.0)
         self.assertAlmostEqual(perfect_metrics["per_field_f1"]["item_name"], 1.0)
 
-        # Partial prediction: correct merchant & total, wrong tax, missing subtotal & items.
         partial_pred = ParsedReceipt(
             merchant_name="스타벅스 강남점",
             transaction_date="2024-03-15",

@@ -13,8 +13,6 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 class TestProjectScaffold(unittest.TestCase):
-    """Verify base project files, dependencies, config, and package imports."""
-
     def test_required_files_exist(self) -> None:
         required_paths = [
             ".gitignore",
