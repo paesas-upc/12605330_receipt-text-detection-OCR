@@ -158,6 +158,40 @@ WER also dropped from `91.45%` to `42.49%`, and the fine-tuned model learned to 
 
 ![Personal European receipts fine-tuning curves](docs/images/personal_finetune_curves.png)
 
+### End-to-end pipeline analysis (strengths and limitations)
+
+The notebook [`notebooks/full_pipeline_analysis_colab.ipynb`](notebooks/full_pipeline_analysis_colab.ipynb) is kept in the repository with all executed outputs and detection visualizations saved, so the full-photo comparisons (in-domain Korean receipt `IMG00632`, zero-shot KORIE models on unseen Austrian receipt `IMG20261214184004`, and the fine-tuned European Transformer on `IMG20261214184004`) can be inspected directly on GitHub without running Colab.
+
+For example, running the fine-tuned European Transformer plus `RuleBasedReceiptParser` on the held-out Austrian receipt `IMG20261214184004` produces:
+
+```json
+{
+  "merchant_name": "BTtzlnger embH",
+  "transaction_date": "2026-11-13",
+  "transaction_time": null,
+  "subtotal": null,
+  "total_tax": null,
+  "total": 21.9,
+  "items": [
+    {
+      "name": "HD Kasekralner",
+      "quantity": 3.0,
+      "unit": null,
+      "unit_price": 7.3,
+      "total_price": 21.9
+    }
+  ]
+}
+```
+
+- **What works well:**
+  - Exact numeric extraction and item-to-total reconciliation (`3 x 7.30 = 21.90`, total `21.90`, difference `0.00`) on an unseen European receipt where zero-shot KORIE models hallucinate Hangul characters and miss the structure.
+  - Post-`Summe` footer cutoff and trailing VAT suffix stripping (`21,90B` -> `21.90`) prevent card-terminal slips and tax breakdown rows from being parsed as purchased items.
+- **Current limitations:**
+  - Minor glyph confusions remain on unseen proper nouns and thin thermal fonts (`"BTtzlnger embH"` instead of `"Bitzinger GmbH"`, `"HD Kasekralner"` instead of `"HD Käsekrainer"`) because the fine-tuning split only contains 13 European training receipts.
+  - Fields such as `transaction_time`, `subtotal`, and `total_tax` remain `null` when OCR misreads timestamp colons (`1950.40` instead of `19:50:40`) or when net/VAT columns appear after the `Summe` line.
+  - EasyOCR box fragmentation on dense Korean receipts (`IMG00632.png`) can still add noise to long item names, so the Assignment 3 Streamlit interface will include a quick user review step before splitting costs.
+
 ---
 
 ## Quickstart
@@ -246,7 +280,7 @@ python scripts/predict_receipt.py \
 - Evaluation and error analysis: [`notebooks/eval_colab.ipynb`](notebooks/eval_colab.ipynb)
 - Structured IE and end-to-end inference: [`notebooks/ie_and_e2e_colab.ipynb`](notebooks/ie_and_e2e_colab.ipynb)
 - Personal receipts auto-labeling and fine-tuning: [`notebooks/personal_finetune_colab.ipynb`](notebooks/personal_finetune_colab.ipynb)
-- Full-pipeline comparison (KORIE baselines vs. fine-tuned): [`notebooks/full_pipeline_analysis_colab.ipynb`](notebooks/full_pipeline_analysis_colab.ipynb)
+- Full-pipeline comparison (KORIE baselines vs. fine-tuned, committed with saved outputs): [`notebooks/full_pipeline_analysis_colab.ipynb`](notebooks/full_pipeline_analysis_colab.ipynb)
 
 ---
 
