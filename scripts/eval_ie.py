@@ -35,54 +35,50 @@ KORIE_PUBLISHED_IE_BASELINE: dict[str, Any] = {
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Create the CLI argument parser for KORIE IE evaluation."""
     parser = argparse.ArgumentParser(
-        description=(
-            "Evaluate RuleBasedReceiptParser and/or QwenReceiptParser on KORIE "
-            "Information Extraction (IE) annotations."
-        ),
+        description="Evaluate rule-based and/or Qwen receipt parsers on KORIE IE annotations.",
     )
     parser.add_argument(
         "--ie-dir",
         type=Path,
         required=True,
-        help="Path to KORIE IE annotation JSON file or directory of JSON annotations.",
+        help="KORIE IE annotation file or directory.",
     )
     parser.add_argument(
         "--parser",
         type=str,
         choices=("rule_based", "qwen", "both"),
         default="rule_based",
-        help="Parser(s) to evaluate: 'rule_based', 'qwen', or 'both' (default: rule_based).",
+        help="Parser(s) to evaluate (default: rule_based).",
     )
     parser.add_argument(
         "--model-id",
         type=str,
         default=DEFAULT_QWEN_MODEL_ID,
-        help=f"HuggingFace model ID for QwenReceiptParser (default: {DEFAULT_QWEN_MODEL_ID}).",
+        help=f"HF model ID for QwenReceiptParser (default: {DEFAULT_QWEN_MODEL_ID}).",
     )
     parser.add_argument(
         "--no-4bit",
         action="store_true",
-        help="Disable 4-bit bitsandbytes quantization for QwenReceiptParser.",
+        help="Disable 4-bit quantization for QwenReceiptParser.",
     )
     parser.add_argument(
         "--max-samples",
         type=int,
         default=None,
-        help="Optional cap on the number of IE samples to evaluate.",
+        help="Cap number of IE samples to evaluate.",
     )
     parser.add_argument(
         "--json-out",
         type=Path,
         default=None,
-        help="Optional path to save evaluation metrics as JSON.",
+        help="Output path for metrics JSON.",
     )
     parser.add_argument(
         "--markdown-out",
         type=Path,
         default=None,
-        help="Optional path to save the Markdown comparison table.",
+        help="Output path for Markdown comparison table.",
     )
     return parser
 

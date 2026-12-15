@@ -26,25 +26,21 @@ from src.data.vocab import CharVocab  # noqa: E402
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Create the CLI argument parser."""
     parser = argparse.ArgumentParser(
-        description=(
-            "Build and save official and receipt-disjoint KORIE split manifests "
-            "and character-level train vocabularies."
-        ),
+        description="Build official and receipt-disjoint KORIE split manifests and train vocabularies.",
     )
     parser.add_argument(
         "--data-dir",
         type=Path,
         default=Path("data/korie"),
-        help="Path to the local KORIE dataset root directory (default: data/korie).",
+        help="KORIE dataset root directory (default: data/korie).",
     )
     parser.add_argument(
         "-o",
         "--output-dir",
         type=Path,
         default=Path("data/korie/manifests"),
-        help="Directory to write split manifests and vocab JSON files (default: data/korie/manifests).",
+        help="Output directory for manifests and vocab JSONs (default: data/korie/manifests).",
     )
     parser.add_argument(
         "--train-ratio",
@@ -68,28 +64,25 @@ def build_parser() -> argparse.ArgumentParser:
         "--seed",
         type=int,
         default=42,
-        help="Random seed for receipt-disjoint splitting (default: 42).",
+        help="Random seed (default: 42).",
     )
     parser.add_argument(
         "--min-freq",
         type=int,
         default=1,
-        help="Minimum character frequency to include in train vocab (default: 1).",
+        help="Min char frequency for train vocab (default: 1).",
     )
     parser.add_argument(
         "--split-multiline",
         action="store_true",
         default=False,
-        help="Split multi-line KORIE column crops into single-line crops via horizontal projection.",
+        help="Split multi-line KORIE column crops into single-line crops.",
     )
     parser.add_argument(
         "--split-crops-dir",
         type=Path,
         default=None,
-        help=(
-            "Directory to save split single-line crops when --split-multiline is set "
-            "(default: <output_dir>/split_crops)."
-        ),
+        help="Directory for split single-line crops (default: <output_dir>/split_crops).",
     )
     return parser
 

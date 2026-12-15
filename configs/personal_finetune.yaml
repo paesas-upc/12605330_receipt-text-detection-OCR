@@ -1,5 +1,4 @@
-# Fine-tuning configuration for personal German/English receipts (transfer learning from KORIE Transformer)
-# Matches configs/transformer.yaml model architecture (ResNet-18 + 2-layer Transformer + CTC).
+# Fine-tuning config for personal German/English receipts (transfer from KORIE Transformer)
 
 project:
   name: fairshare-ocr-personal-finetune

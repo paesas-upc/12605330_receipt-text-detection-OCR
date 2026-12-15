@@ -15,11 +15,7 @@ from src.data.korie_inspect import CANONICAL_SPLITS, load_korie_splits
 
 
 def infer_field_type(image_path: str | Path) -> str | None:
-    """Infer KORIE field type from filename stem after the first underscore.
-
-    For example, ``IMG00001_Item_Unit_Price.jpg`` -> ``"Item_Unit_Price"``.
-    Returns ``None`` when the filename stem contains no underscore.
-    """
+    """Infer KORIE field name from filename stem after the first underscore."""
     stem = Path(image_path).stem
     if "_" not in stem:
         return None
@@ -46,12 +42,10 @@ class SampleRecord:
             self.source_type = "single_line"
 
     def to_dict(self) -> dict[str, Any]:
-        """Serialize record to a JSON-compatible dictionary."""
         return asdict(self)
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> SampleRecord:
-        """Deserialize a SampleRecord from a dictionary."""
         raw_field_type = data.get("field_type")
         field_type = str(raw_field_type) if raw_field_type is not None else None
         raw_source_type = data.get("source_type")
@@ -71,11 +65,7 @@ def load_official_korie_splits(
     *,
     normalize_nfc: bool = True,
 ) -> dict[str, list[SampleRecord]]:
-    """Load official KORIE OCR splits from ``data_dir`` (e.g., ``data/korie``).
-
-    Reads ``<data_dir>/ocr/{train,val,test}/<stem>.<img_ext>`` + ``<stem>.txt``
-    (and any other KORIE layout supported by :func:`src.data.korie_inspect.load_korie_splits`).
-    """
+    """Load official KORIE OCR splits from data_dir."""
     root = Path(data_dir)
     if not root.exists() or not root.is_dir():
         raise FileNotFoundError(f"KORIE data directory not found: {root}")
@@ -109,7 +99,6 @@ def _allocate_split_counts(
     val_ratio: float,
     test_ratio: float,
 ) -> tuple[int, int, int]:
-    """Compute integer receipt counts for (train, val, test) summing to ``total``."""
     ratios = [train_ratio, val_ratio, test_ratio]
     if any(r < 0.0 for r in ratios):
         raise ValueError(
@@ -156,11 +145,7 @@ def build_receipt_disjoint_splits(
     test_ratio: float = 0.15,
     seed: int = 42,
 ) -> dict[str, list[SampleRecord]]:
-    """Partition records into receipt-disjoint train/val/test splits.
-
-    All crops sharing a ``receipt_id`` are assigned to the same split so that
-    zero receipts overlap across ``train``, ``val``, and ``test``.
-    """
+    """Partition records into receipt-disjoint train/val/test splits."""
     if isinstance(records, Mapping):
         flat_records: list[SampleRecord] = [
             rec for split_records in records.values() for rec in split_records
@@ -208,7 +193,6 @@ def build_receipt_disjoint_splits(
 def check_receipt_disjointness(
     splits: Mapping[str, Sequence[SampleRecord]],
 ) -> dict[str, Any]:
-    """Verify receipt-level disjointness across train/val/test splits."""
     receipt_sets: dict[str, set[str]] = {
         split: {rec.receipt_id for rec in splits.get(split, [])}
         for split in CANONICAL_SPLITS
@@ -233,7 +217,6 @@ def check_receipt_disjointness(
 
 
 def _to_portable_relative_path(image_path: str, anchor: Path) -> str:
-    """Convert ``image_path`` to a POSIX relative path anchored at ``anchor``."""
     raw = Path(image_path)
     if not raw.is_absolute():
         # If already relative to anchor (and not cwd), preserve as normalized POSIX path.
@@ -252,12 +235,7 @@ def save_split_manifest(
     *,
     metadata: Mapping[str, Any] | None = None,
 ) -> Path:
-    """Save split manifest JSON with portable relative POSIX image paths.
-
-    Paths are stored relative to ``base_dir`` when provided (recommended for
-    Colab/Google Drive portability, e.g., ``base_dir="data/korie"``), or
-    relative to the manifest file's parent directory when ``base_dir`` is ``None``.
-    """
+    """Save split manifest JSON with portable relative POSIX image paths."""
     out_path = Path(path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     anchor = Path(base_dir).resolve() if base_dir is not None else out_path.resolve().parent
@@ -292,11 +270,7 @@ def load_split_manifest(
     path: str | Path,
     base_dir: str | Path | None = None,
 ) -> dict[str, list[SampleRecord]]:
-    """Load split manifest JSON and resolve relative paths against ``base_dir``.
-
-    When ``base_dir`` is ``None``, relative image paths are resolved against the
-    manifest file's parent directory.
-    """
+    """Load split manifest JSON and resolve relative image paths against base_dir."""
     in_path = Path(path)
     payload = json.loads(in_path.read_text(encoding="utf-8"))
     raw_splits = payload["splits"] if isinstance(payload, dict) and "splits" in payload else payload

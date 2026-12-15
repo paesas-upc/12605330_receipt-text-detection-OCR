@@ -22,11 +22,7 @@ def normalize_text(text: str, form: str | None = "NFC") -> str:
 
 
 class CharVocab:
-    """Direct character-level vocabulary for Korean/receipt OCR with CTC blank & UNK.
-
-    Korean Hangul syllables are kept as composed NFC characters (no Jamo splitting).
-    Token index 0 is reserved for ``<blank>`` (CTC blank) and index 1 for ``<unk>``.
-    """
+    """Character-level CTC vocabulary keeping Hangul syllables in composed NFC form."""
 
     def __init__(
         self,
@@ -66,7 +62,6 @@ class CharVocab:
         *,
         unicode_normalization: str | None = "NFC",
     ) -> CharVocab:
-        """Build a deterministic character vocabulary from an iterable of texts."""
         if min_freq < 1:
             raise ValueError(f"min_freq must be >= 1, got {min_freq}")
 
@@ -88,11 +83,9 @@ class CharVocab:
         )
 
     def normalize(self, text: str) -> str:
-        """Normalize input text using this vocabulary's Unicode normalization form."""
         return normalize_text(text, self.unicode_normalization)
 
     def encode(self, text: str) -> list[int]:
-        """Encode a string into character token IDs (unknown characters map to unk_id)."""
         norm = self.normalize(text)
         return [self.stoi.get(ch, self.unk_id) for ch in norm]
 
@@ -104,11 +97,7 @@ class CharVocab:
         skip_blank: bool | None = None,
         ignore_unk: bool = False,
     ) -> str:
-        """Decode a sequence of token IDs back into a string.
-
-        When ``collapse_ctc=True``, consecutive duplicate IDs are collapsed first
-        and ``blank_id`` tokens are removed (standard greedy CTC decoding).
-        """
+        """Decode token IDs to text; with collapse_ctc=True collapses repeats and drops blanks."""
         remove_blank = collapse_ctc if skip_blank is None else skip_blank
         chars: list[str] = []
         prev_id: int | None = None
@@ -131,7 +120,6 @@ class CharVocab:
         return "".join(chars)
 
     def compute_oov_stats(self, texts: Iterable[str]) -> dict[str, Any]:
-        """Compute character-level and sample-level OOV statistics on ``texts``."""
         total_samples = 0
         oov_samples = 0
         total_chars = 0
@@ -164,7 +152,6 @@ class CharVocab:
         }
 
     def save(self, path: str | Path) -> Path:
-        """Save vocabulary to a UTF-8 JSON file."""
         out_path = Path(path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         payload = {
@@ -183,7 +170,6 @@ class CharVocab:
 
     @classmethod
     def load(cls, path: str | Path) -> CharVocab:
-        """Load vocabulary from a JSON file created by :meth:`save`."""
         in_path = Path(path)
         payload = json.loads(in_path.read_text(encoding="utf-8"))
         tokens = payload["tokens"]

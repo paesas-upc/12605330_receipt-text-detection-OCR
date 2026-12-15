@@ -41,17 +41,7 @@ def compute_warmup_cosine_lr_factor(
     warmup_epochs: int = 0,
     min_lr_ratio: float = 0.01,
 ) -> float:
-    """Compute LR multiplier for 0-indexed ``epoch_idx`` under linear warmup + cosine decay.
-
-    Args:
-        epoch_idx: 0-based epoch index (as passed by PyTorch ``LambdaLR``).
-        total_epochs: Total scheduled training epochs (>= 1).
-        warmup_epochs: Number of linear warmup epochs (>= 0).
-        min_lr_ratio: Minimum LR ratio at the end of cosine decay (in ``[0.0, 1.0]``).
-
-    Returns:
-        Multiplicative learning-rate factor in ``(0.0, 1.0]``.
-    """
+    """LR multiplier for 0-indexed epoch_idx under linear warmup + cosine decay."""
     total = max(1, int(total_epochs))
     warmup = max(0, min(int(warmup_epochs), total))
     idx = max(0, int(epoch_idx))
@@ -75,13 +65,7 @@ def build_optimizer_param_groups(
     weight_decay: float,
     backbone_lr_scale: float = 0.1,
 ) -> list[dict[str, Any]]:
-    """Build optimizer parameter groups with differential LR for ``model.backbone``.
-
-    Parameters under ``model.backbone`` receive ``lr * backbone_lr_scale`` while
-    sequence-head and classifier parameters receive ``lr``. If ``model`` has no
-    ``.backbone`` attribute (or no trainable backbone parameters), falls back to
-    a single parameter group at ``lr``.
-    """
+    """Use differential LR so pretrained backbone weights update slower than the head."""
     lr_val = float(lr)
     wd_val = float(weight_decay)
     scale_val = float(backbone_lr_scale)
@@ -143,12 +127,7 @@ def count_ctc_infeasible_samples(
     input_lengths: Sequence[int] | Any,
     target_sequences: Sequence[Sequence[Any]] | Any,
 ) -> int:
-    """Count samples where CTC cannot align target into ``input_len`` timesteps.
-
-    Matches PyTorch ``CTCLoss`` infeasibility before ``zero_infinity=True`` masks
-    them: a target sequence ``t`` requires at least ``len(t) + adjacent_repeats``
-    input timesteps (each repeated adjacent symbol needs an intervening blank).
-    """
+    """Count samples where len(target) + adjacent_repeats > input_len (masked by CTC zero_infinity)."""
     lengths = (
         input_lengths.detach().cpu().tolist()
         if hasattr(input_lengths, "detach")
@@ -176,7 +155,6 @@ def count_ctc_infeasible_samples(
 
 
 def _split_batch_target_sequences(targets: Any, target_lengths: Any) -> list[list[int]]:
-    """Slice 1D concatenated or 2D padded CTC targets into per-sample token lists."""
     lengths = (
         target_lengths.detach().cpu().tolist()
         if hasattr(target_lengths, "detach")
@@ -199,7 +177,6 @@ def _split_batch_target_sequences(targets: Any, target_lengths: Any) -> list[lis
 
 
 def model_accepts_image_widths(model: Any) -> bool:
-    """Return True if ``model``'s forward signature accepts an ``image_widths`` keyword argument."""
     target = getattr(model, "module", model)
     fn = getattr(target, "forward", None)
     if not callable(fn):
@@ -230,7 +207,6 @@ def forward_model(
     *,
     accepts_image_widths: bool | None = None,
 ) -> Any:
-    """Invoke ``model`` passing ``image_widths`` only when its forward signature accepts it."""
     use_widths = (
         model_accepts_image_widths(model)
         if accepts_image_widths is None
@@ -242,14 +218,12 @@ def forward_model(
 
 
 def _make_grad_scaler(enabled: bool) -> Any:
-    """Create a CUDA GradScaler compatible across PyTorch 1.x and 2.x."""
     if hasattr(torch, "amp") and hasattr(torch.amp, "GradScaler"):
         return torch.amp.GradScaler("cuda", enabled=enabled)
     return torch.cuda.amp.GradScaler(enabled=enabled)
 
 
 def _autocast_context(device_type: str, enabled: bool) -> Any:
-    """Return an autocast context manager for CUDA AMP, or a no-op context."""
     if not enabled or device_type != "cuda":
         return contextlib.nullcontext()
     if hasattr(torch, "amp") and hasattr(torch.amp, "autocast"):
@@ -386,7 +360,6 @@ class Trainer:
         )
 
     def _forward_model(self, images: Any, image_widths: Any = None) -> Any:
-        """Run ``self.model`` forward, passing ``image_widths`` when supported."""
         accepts_widths = getattr(self, "_model_accepts_image_widths", None)
         return forward_model(
             self.model,
@@ -415,11 +388,9 @@ class Trainer:
         )
 
     def current_lr(self) -> float:
-        """Return the current optimizer learning rate."""
         return float(self.optimizer.param_groups[0]["lr"])
 
     def train_one_epoch(self, train_loader: Any, epoch: int = 1) -> dict[str, float]:
-        """Run a single training epoch and return loss, LR, and timing metrics."""
         self.model.train()
         start_time = time.perf_counter()
 
@@ -513,7 +484,6 @@ class Trainer:
         beam_width: int = 5,
         return_predictions: bool = False,
     ) -> dict[str, Any]:
-        """Evaluate the model on ``data_loader`` using CTC decoding + CER/WER metrics."""
         self.model.eval()
         start_time = time.perf_counter()
 
@@ -635,7 +605,6 @@ class Trainer:
         return result
 
     def resume(self, checkpoint_path: str | Path) -> int:
-        """Restore training state from ``checkpoint_path`` and return ``start_epoch``."""
         loader = (
             self.checkpoint_manager
             if self.checkpoint_manager is not None
@@ -664,7 +633,6 @@ class Trainer:
         epochs: int | None = None,
         resume_from: str | Path | None = None,
     ) -> dict[str, Any]:
-        """Run the full training loop with validation, checkpointing, early stopping, and logging."""
         total_epochs = int(epochs) if epochs is not None else self.epochs
         start_epoch = 1
 

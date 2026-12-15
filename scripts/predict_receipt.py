@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end receipt OCR & structured parsing CLI.
-
-Runs: Receipt photo -> TextDetector -> ReceiptOCRPredictor -> ReceiptParser -> Structured JSON.
-"""
+"""End-to-end receipt OCR and structured parsing CLI."""
 
 from __future__ import annotations
 
@@ -37,86 +34,82 @@ from src.parsing import (  # noqa: E402
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Create the CLI argument parser for end-to-end receipt prediction."""
     parser = argparse.ArgumentParser(
-        description=(
-            "Run end-to-end receipt inference: "
-            "Photo -> TextDetector -> ReceiptOCRPredictor -> ReceiptParser -> Structured JSON."
-        ),
+        description="Run end-to-end receipt detection, OCR recognition, and structured parsing.",
     )
     parser.add_argument(
         "--image",
         type=Path,
         required=True,
-        help="Path to full receipt image (PNG/JPG/etc.).",
+        help="Receipt image path.",
     )
     parser.add_argument(
         "--checkpoint",
         type=Path,
         required=True,
-        help="Path to trained OCR checkpoint (.pt, e.g. checkpoints/best.pt).",
+        help="Trained OCR checkpoint (.pt).",
     )
     parser.add_argument(
         "--config",
         type=Path,
         default=None,
-        help="Optional path to experiment YAML config (auto-discovered near checkpoint if omitted).",
+        help="Experiment YAML config (auto-discovered near checkpoint if omitted).",
     )
     parser.add_argument(
         "--vocab-path",
         type=Path,
         default=None,
-        help="Optional path to CharVocab JSON (auto-discovered near checkpoint if omitted).",
+        help="CharVocab JSON path (auto-discovered near checkpoint if omitted).",
     )
     parser.add_argument(
         "--detector",
         type=str,
         choices=("auto", "easyocr", "paddleocr", "projection"),
         default="auto",
-        help="Text detector backend (default: auto -> easyocr -> paddleocr -> projection).",
+        help="Text detector backend (default: auto).",
     )
     parser.add_argument(
         "--parser",
         type=str,
         choices=("rule_based", "qwen"),
         default="rule_based",
-        help="Structured receipt parser backend (default: rule_based).",
+        help="Receipt parser backend (default: rule_based).",
     )
     parser.add_argument(
         "--model-id",
         type=str,
         default=DEFAULT_QWEN_MODEL_ID,
-        help=f"HuggingFace model ID when --parser=qwen (default: {DEFAULT_QWEN_MODEL_ID}).",
+        help=f"HF model ID for --parser=qwen (default: {DEFAULT_QWEN_MODEL_ID}).",
     )
     parser.add_argument(
         "--no-4bit",
         action="store_true",
-        help="Disable 4-bit quantization when --parser=qwen.",
+        help="Disable 4-bit quantization for --parser=qwen.",
     )
     parser.add_argument(
         "--decode-strategy",
         type=str,
         choices=SUPPORTED_DECODE_STRATEGIES,
         default="greedy",
-        help="CTC decoding strategy: 'greedy' or 'beam_search' (default: greedy).",
+        help="CTC decoding strategy (default: greedy).",
     )
     parser.add_argument(
         "--beam-width",
         type=int,
         default=5,
-        help="Beam width when --decode-strategy=beam_search (default: 5).",
+        help="Beam width for beam_search (default: 5).",
     )
     parser.add_argument(
         "--device",
         type=str,
         default="auto",
-        help="Inference device ('auto', 'cpu', 'cuda', 'mps'; default: auto).",
+        help="Inference device: auto, cpu, cuda, mps (default: auto).",
     )
     parser.add_argument(
         "--json-out",
         type=Path,
         default=None,
-        help="Optional path to save the structured JSON output.",
+        help="Path to write full JSON output.",
     )
     return parser
 
@@ -184,6 +177,7 @@ def run_predict_receipt(
     )
 
     with Image.open(image_path) as img:
+        # Apply EXIF orientation so phone photos are upright before line detection.
         rgb_image = ImageOps.exif_transpose(img).convert("RGB")
 
     recognized_lines: list[RecognizedLine] = active_predictor.predict_receipt(

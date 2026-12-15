@@ -1,16 +1,5 @@
 #!/usr/bin/env python3
-"""Auto-crop and pre-label raw personal receipt photos for manual review.
-
-Pipeline (Step A of personal receipt fine-tuning):
-1. Load raw receipt photos (``.jpg``, ``.jpeg``, ``.png``, ``.webp``) from ``--input-dir``.
-2. Fix phone EXIF orientation via :func:`PIL.ImageOps.exif_transpose`.
-3. Detect & pre-label text lines with EasyOCR (when ``--backend easyocr`` or ``auto``
-   with ``easyocr`` installed) or fall back to :class:`ProjectionTextDetector` (with
-   empty draft text).
-4. Save each cropped line as ``<receipt_id>_<idx:03d>.jpg`` and
-   ``<receipt_id>_<idx:03d>.txt`` under ``--output-dir`` together with
-   ``draft_manifest.json`` for review in ``scripts/review_labels.py``.
-"""
+"""Auto-crop and pre-label raw receipt photos into line strips for manual review."""
 
 from __future__ import annotations
 
@@ -85,8 +74,9 @@ def sanitize_receipt_id(stem: str, used_ids: set[str]) -> str:
 
 
 def load_oriented_rgb_image(image_path: Path) -> Image.Image:
-    """Load an image, apply EXIF orientation transpose, and convert to RGB."""
+    """Load an image as RGB, applying EXIF orientation transpose for phone photos."""
     with Image.open(image_path) as img:
+        # Phone receipt photos often store rotation in EXIF metadata rather than pixel order.
         transposed = ImageOps.exif_transpose(img)
         rgb = transposed.convert("RGB")
         rgb.load()
@@ -270,11 +260,7 @@ def auto_label_receipts(
     gpu: bool = False,
     easyocr_reader: Any | None = None,
 ) -> dict[str, Any]:
-    """Run auto-cropping and draft pre-labeling on all receipt photos in ``input_dir``.
-
-    Returns a summary dictionary containing the resolved backend, receipt/crop counts,
-    manifest path, and list of generated manifest records.
-    """
+    """Run auto-cropping and draft pre-labeling on all receipt photos in ``input_dir``."""
     image_paths = list_receipt_images(input_dir)
     resolved_backend = _resolve_backend(backend, has_injected_reader=easyocr_reader is not None)
 
@@ -350,24 +336,20 @@ def auto_label_receipts(
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Create the CLI argument parser for auto-cropping and pre-labeling receipts."""
     parser = argparse.ArgumentParser(
-        description=(
-            "Auto-crop raw receipt photos into single-line strips and pre-label them "
-            "using EasyOCR (or ProjectionTextDetector fallback) for manual review."
-        ),
+        description="Auto-crop receipt photos into single-line strips and pre-label them for review.",
     )
     parser.add_argument(
         "--input-dir",
         type=Path,
         required=True,
-        help="Directory containing raw receipt photos (.jpg, .jpeg, .png, .webp).",
+        help="Directory of raw receipt photos (.jpg, .jpeg, .png, .webp).",
     )
     parser.add_argument(
         "--output-dir",
         type=Path,
         required=True,
-        help="Output directory for cropped line .jpg/.txt files and draft_manifest.json.",
+        help="Output directory for line crops, .txt labels, and draft_manifest.json.",
     )
     parser.add_argument(
         "--languages",
@@ -380,31 +362,31 @@ def build_parser() -> argparse.ArgumentParser:
         type=str,
         choices=("auto", "easyocr", "projection"),
         default="auto",
-        help="Detection/pre-labeling backend (default: auto -> easyocr if installed else projection).",
+        help="Detector backend (default: auto).",
     )
     parser.add_argument(
         "--min-confidence",
         type=float,
         default=0.20,
-        help="Minimum detection/OCR confidence to keep a line (default: 0.20).",
+        help="Minimum confidence threshold to keep a line (default: 0.20).",
     )
     parser.add_argument(
         "--min-height",
         type=int,
         default=10,
-        help="Minimum bounding box height in pixels (default: 10).",
+        help="Minimum box height in pixels (default: 10).",
     )
     parser.add_argument(
         "--padding",
         type=int,
         default=2,
-        help="Pixel padding around each detected box when cropping (default: 2).",
+        help="Crop padding in pixels (default: 2).",
     )
     parser.add_argument(
         "--gpu",
         action=argparse.BooleanOptionalAction,
         default=False,
-        help="Enable or disable GPU acceleration for EasyOCR (default: --no-gpu).",
+        help="Use GPU for EasyOCR (default: --no-gpu).",
     )
     return parser
 

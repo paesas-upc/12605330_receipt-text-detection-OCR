@@ -12,14 +12,7 @@ _NUM_TOKEN_RE = re.compile(r"-?\d[\d.,]*")
 
 
 def parse_number(value: Any) -> float | None:
-    """Parse a numeric value from int/float or Korean/European currency strings.
-
-    Handles:
-    - Korean / US thousands commas: ``"1,500"``, ``"12,000원"``, ``"₩4,500"`` -> ``1500.0``
-    - European decimal commas: ``"2,50"``, ``"€ 12,90"`` -> ``2.5``, ``12.9``
-    - Mixed separators: ``"1.234,50"`` -> ``1234.5``, ``"1,234.50"`` -> ``1234.5``
-    - Plain numbers: ``4.5``, ``100``, ``"3.49"``
-    """
+    """Parse a float from numbers or Korean/European currency strings (e.g. '1,500원', '2,50 €')."""
     if value is None or isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):

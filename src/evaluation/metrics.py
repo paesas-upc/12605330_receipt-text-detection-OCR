@@ -23,7 +23,6 @@ _FULLWIDTH_EXTRA_MAP: dict[int, str] = {
 
 
 def _fullwidth_to_halfwidth(text: str) -> str:
-    """Convert fullwidth ASCII, fullwidth space, and common currency signs to halfwidth."""
     out: list[str] = []
     for ch in text:
         code = ord(ch)
@@ -42,20 +41,10 @@ def normalize_eval_text(
     fullwidth_to_halfwidth: bool = True,
     collapse_whitespace: bool = True,
 ) -> str:
-    """Normalize prediction or reference text prior to CER/WER evaluation.
+    """Normalize prediction or reference text before CER/WER evaluation.
 
-    Args:
-        text: Input string to normalize.
-        unicode_normalization: Unicode normalization form (e.g. ``'NFC'``) or
-            ``None`` to skip Unicode normalization.
-        fullwidth_to_halfwidth: If ``True``, convert fullwidth ASCII characters,
-            fullwidth space, and fullwidth currency symbols (e.g. ``￦``) to
-            their halfwidth equivalents without decomposing Hangul syllables.
-        collapse_whitespace: If ``True``, collapse consecutive whitespace runs
-            to a single ASCII space and strip leading/trailing whitespace.
-
-    Returns:
-        Normalized string.
+    Uses NFC by default so Hangul syllables stay composed while converting
+    fullwidth ASCII/currency forms separately.
     """
     result = text
     if unicode_normalization:
@@ -68,7 +57,6 @@ def normalize_eval_text(
 
 
 def _levenshtein_dp(seq_a: Sequence[Any], seq_b: Sequence[Any]) -> int:
-    """Pure-Python O(min(m, n))-space Levenshtein edit distance."""
     if seq_a == seq_b:
         return 0
     len_a, len_b = len(seq_a), len(seq_b)
@@ -96,11 +84,6 @@ def _levenshtein_dp(seq_a: Sequence[Any], seq_b: Sequence[Any]) -> int:
 
 
 def edit_distance(seq_a: Sequence[Any], seq_b: Sequence[Any]) -> int:
-    """Compute Levenshtein edit distance between two sequences (strings or token lists).
-
-    Uses the ``editdistance`` C extension if installed, otherwise falls back to
-    a pure-Python dynamic programming implementation.
-    """
     if _editdistance is not None:
         return int(_editdistance.eval(seq_a, seq_b))
     return _levenshtein_dp(seq_a, seq_b)
@@ -111,17 +94,6 @@ def evaluate_predictions(
     references: Sequence[str],
     **norm_kwargs: Any,
 ) -> dict[str, Any]:
-    """Evaluate OCR predictions against references and return aggregate metrics.
-
-    Args:
-        predictions: Predicted strings.
-        references: Ground-truth reference strings.
-        **norm_kwargs: Keyword arguments forwarded to :func:`normalize_eval_text`.
-
-    Returns:
-        Dictionary with keys: ``cer``, ``wer``, ``exact_match``, ``num_samples``,
-        ``char_edits``, ``total_chars``, ``word_edits``, ``total_words``.
-    """
     if len(predictions) != len(references):
         raise ValueError(
             f"predictions and references must have the same length, "
@@ -191,7 +163,6 @@ def compute_cer(
     references: Sequence[str],
     **norm_kwargs: Any,
 ) -> float:
-    """Compute corpus-level Character Error Rate (CER)."""
     return float(evaluate_predictions(predictions, references, **norm_kwargs)["cer"])
 
 
@@ -200,7 +171,6 @@ def compute_wer(
     references: Sequence[str],
     **norm_kwargs: Any,
 ) -> float:
-    """Compute corpus-level Word Error Rate (WER)."""
     return float(evaluate_predictions(predictions, references, **norm_kwargs)["wer"])
 
 
@@ -216,7 +186,6 @@ _CANONICAL_SCRIPT_TYPES: tuple[str, ...] = ("digits_only", "has_hangul", "latin_
 
 
 def _is_hangul_char(ch: str) -> bool:
-    """Return True if ``ch`` is a Hangul syllable or Jamo character."""
     code = ord(ch)
     return (
         (0xAC00 <= code <= 0xD7A3)  # Hangul Syllables
@@ -228,13 +197,6 @@ def _is_hangul_char(ch: str) -> bool:
 
 
 def classify_script_type(text: str) -> str:
-    """Classify text script into ``'digits_only'``, ``'has_hangul'``, or ``'latin_or_mixed'``.
-
-    - ``'has_hangul'``: contains at least one Hangul syllable or Jamo character.
-    - ``'digits_only'``: contains at least one digit, no Hangul, and no alphabetic characters
-      (punctuation/currency/separators like ``,``, ``.``, ``-``, ``:``, ``/``, ``₩`` are allowed).
-    - ``'latin_or_mixed'``: all other strings (Latin text, alphanumeric without Hangul, empty/symbols).
-    """
     normalized = normalize_eval_text(text)
     if any(_is_hangul_char(ch) for ch in normalized):
         return "has_hangul"
@@ -246,7 +208,6 @@ def classify_script_type(text: str) -> str:
 
 
 def classify_length_bucket(text: str) -> str:
-    """Bucket text length into ``'1-4'``, ``'5-10'``, ``'11-20'``, or ``'21+'``."""
     length = len(text)
     if length <= 4:
         return "1-4"
@@ -258,13 +219,7 @@ def classify_length_bucket(text: str) -> str:
 
 
 def infer_field_type_from_path(image_path: str | Path | None) -> str:
-    """Infer KORIE field type from an image filename stem after the first underscore.
-
-    Examples:
-        ``data/korie/ocr/test/IMG00317_Item_Unit_Price.jpg`` -> ``'Item_Unit_Price'``
-        ``split_crops/IMG00317_Item_Unit_Price_line01.jpg`` -> ``'Item_Unit_Price'``
-        ``img1.jpg`` -> ``'unknown'``
-    """
+    """Infer KORIE field name from filename stem after the first underscore."""
     if image_path is None:
         return "unknown"
     raw = str(image_path).strip()
@@ -307,23 +262,7 @@ def evaluate_predictions_by_subset(
     image_paths: Sequence[str | Path] | None = None,
     **norm_kwargs: Any,
 ) -> dict[str, dict[str, dict[str, Any]]]:
-    """Evaluate OCR predictions broken down by source_type, field_type, length_bucket, and script_type.
-
-    Args:
-        predictions: Predicted strings.
-        references: Ground-truth reference strings.
-        source_types: Optional per-sample source types (e.g. ``'single_line'``,
-            ``'split_from_multiline'``, ``'multiline_unsplit'``). Defaults to ``'single_line'``.
-        field_types: Optional per-sample field types. Missing entries fall back to
-            :func:`infer_field_type_from_path` when ``image_paths`` is provided, else ``'unknown'``.
-        image_paths: Optional per-sample image paths used to infer ``field_type`` when absent.
-        **norm_kwargs: Keyword arguments forwarded to :func:`normalize_eval_text`.
-
-    Returns:
-        Dictionary with keys ``'source_type'``, ``'field_type'``, ``'length_bucket'``,
-        and ``'script_type'``, each mapping subset labels to :func:`evaluate_predictions`
-        metric dicts (containing ``cer``, ``wer``, ``exact_match``, ``num_samples``, etc.).
-    """
+    """Break down OCR metrics by source_type, field_type, length_bucket, and script_type."""
     n = len(predictions)
     if n != len(references):
         raise ValueError(

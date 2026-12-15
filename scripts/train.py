@@ -34,88 +34,87 @@ from src.models import build_model_from_config  # noqa: E402
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Create the CLI argument parser for training."""
     parser = argparse.ArgumentParser(
-        description="Train a FairShare receipt OCR model (ResNet-18 + BiGRU/CTC) on KORIE.",
+        description="Train a FairShare receipt OCR model on KORIE.",
     )
     parser.add_argument(
         "--config",
         type=Path,
         default=Path("configs/base.yaml"),
-        help="Path to experiment YAML config (default: configs/base.yaml).",
+        help="Experiment YAML config (default: configs/base.yaml).",
     )
     parser.add_argument(
         "--data-dir",
         type=Path,
         default=None,
-        help="Override paths.data_dir (root directory containing KORIE dataset).",
+        help="Override paths.data_dir.",
     )
     parser.add_argument(
         "--split-mode",
         type=str,
         choices=("receipt_disjoint", "official"),
         default=None,
-        help="Override data.split_mode ('receipt_disjoint' or 'official').",
+        help="Override data.split_mode.",
     )
     parser.add_argument(
         "--split-manifest",
         type=Path,
         default=None,
-        help="Optional path to a saved split manifest JSON (overrides data.split_manifest).",
+        help="Override data.split_manifest with a saved split JSON.",
     )
     parser.add_argument(
         "--vocab-path",
         type=Path,
         default=None,
-        help="Optional path to a pre-built CharVocab JSON; if omitted, built from train split.",
+        help="Pre-built CharVocab JSON (built from train split if omitted).",
     )
     parser.add_argument(
         "--output-dir",
         type=Path,
         default=None,
-        help="Override paths.output_dir (also defaults checkpoints/ and logs/ inside it).",
+        help="Override paths.output_dir (also sets checkpoints/ and logs/ inside it).",
     )
     parser.add_argument(
         "--resume",
         type=str,
         default=None,
-        help="Checkpoint path to resume from, or 'latest' to auto-resume from checkpoint_dir/latest.pt.",
+        help="Checkpoint path to resume from, or 'latest'.",
     )
     parser.add_argument(
         "--epochs",
         type=int,
         default=None,
-        help="Optional override for training.epochs.",
+        help="Override training.epochs.",
     )
     parser.add_argument(
         "--batch-size",
         type=int,
         default=None,
-        help="Optional override for data.batch_size.",
+        help="Override data.batch_size.",
     )
     parser.add_argument(
         "--seed",
         type=int,
         default=None,
-        help="Optional override for project.seed (random seed for reproducibility).",
+        help="Override project.seed.",
     )
     parser.add_argument(
         "--device",
         type=str,
         default="auto",
-        help="Device to train on ('auto', 'cuda', or 'cpu'; default: auto).",
+        help="Device: auto, cuda, or cpu (default: auto).",
     )
     parser.add_argument(
         "--tensorboard",
         action="store_true",
-        help="Enable optional TensorBoard SummaryWriter logging.",
+        help="Enable TensorBoard logging.",
     )
     parser.add_argument(
         "--override",
         action="append",
         default=[],
         metavar="KEY=VALUE",
-        help="Additional dotted config overrides (repeatable, e.g. --override training.learning_rate=1e-4).",
+        help="Dotted config override (repeatable, e.g. training.learning_rate=1e-4).",
     )
     return parser
 

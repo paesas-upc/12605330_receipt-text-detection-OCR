@@ -1,9 +1,4 @@
-"""Transformer encoder sequence head, sinusoidal positional encoding, and mask helpers.
-
-Pure-Python validation (:func:`validate_transformer_config`) and padding mask
-generation (:func:`make_padding_mask_from_lengths`) are always importable even
-when PyTorch is not installed locally.
-"""
+"""Transformer encoder sequence head, sinusoidal positional encoding, and mask helpers."""
 
 from __future__ import annotations
 
@@ -39,20 +34,7 @@ DEFAULT_TRANSFORMER_CONFIG: dict[str, Any] = {
 def validate_transformer_config(
     transformer_cfg: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Validate and normalize Transformer sequence-head hyperparameters.
-
-    Accepts:
-    - ``None`` (returns defaults)
-    - A flat transformer config dict (e.g. ``{"d_model": 256, "nhead": 4, ...}``)
-    - A model config dict containing a ``"transformer"`` mapping
-    - A full experiment config dict containing ``"model": {"transformer": ...}``
-
-    Runs in pure Python without requiring PyTorch.
-
-    Raises:
-        TypeError: If ``transformer_cfg`` (or nested section) is not a mapping.
-        ValueError: If any hyperparameter is out of range or ``d_model % nhead != 0``.
-    """
+    """Validate and normalize Transformer sequence-head hyperparameters."""
     if transformer_cfg is None:
         raw_cfg: Mapping[str, Any] = {}
     elif not isinstance(transformer_cfg, Mapping):
@@ -138,25 +120,7 @@ def make_padding_mask_from_lengths(
     lengths: Sequence[int] | np.ndarray | Any,
     max_len: int,
 ) -> np.ndarray | Any:
-    """Build a boolean key padding mask of shape ``(B, max_len)``.
-
-    Follows PyTorch's ``nn.TransformerEncoder`` ``src_key_padding_mask``
-    convention: ``True`` indicates a padded position (``t >= length``) that
-    should be masked out during self-attention, and ``False`` indicates a valid
-    position.
-
-    Return type matches the input container family:
-    - ``torch.Tensor`` -> ``torch.Tensor`` (``dtype=torch.bool``, same device)
-    - ``np.ndarray`` or Python sequence (``list``, ``tuple``, ...) ->
-      ``np.ndarray`` (``dtype=np.bool_``)
-
-    Args:
-        lengths: 1D collection of valid sequence lengths (each ``>= 0``).
-        max_len: Total padded sequence length ``T`` (must be ``>= 1``).
-
-    Returns:
-        Boolean mask of shape ``(B, max_len)``.
-    """
+    """Build a (B, max_len) boolean padding mask where True marks padded positions."""
     max_len_int = int(max_len)
     if max_len_int < 1:
         raise ValueError(f"max_len must be >= 1, got {max_len_int}.")
@@ -182,11 +146,7 @@ def make_padding_mask_from_lengths(
 
 
 class SinusoidalPositionalEncoding(_ModuleBase):
-    """Sinusoidal positional encoding for time-major ``(T, B, D)`` sequences.
-
-    Dynamically extends its cached encoding table whenever an input sequence
-    has ``T > max_len``.
-    """
+    """Sinusoidal positional encoding for (T, B, D) sequences, auto-extending if T > max_len."""
 
     def __init__(
         self,
@@ -235,7 +195,6 @@ class SinusoidalPositionalEncoding(_ModuleBase):
         return pe.to(dtype=target_dtype)
 
     def forward(self, x: Any) -> Any:
-        """Add sinusoidal positional encodings to ``(T, B, D)`` tensor ``x``."""
         seq_len = int(x.size(0))
         if seq_len > int(self.pe.size(0)):
             self.pe = self._build_pe(
@@ -250,14 +209,7 @@ class SinusoidalPositionalEncoding(_ModuleBase):
 
 
 class TransformerSequenceHead(_ModuleBase):
-    """Pre-LN Transformer Encoder sequence head with optional trailing BiGRU.
-
-    Projects time-major backbone features ``(T, B, input_dim)`` to ``d_model``,
-    adds sinusoidal positional encodings, runs a Pre-LN
-    :class:`torch.nn.TransformerEncoder` (``norm_first=True, batch_first=False``)
-    with optional key padding masking derived from ``input_lengths``, and
-    optionally applies a bidirectional GRU when ``use_bigru_after=True``.
-    """
+    """Pre-LN Transformer encoder sequence head with optional trailing BiGRU."""
 
     def __init__(
         self,
@@ -349,19 +301,6 @@ class TransformerSequenceHead(_ModuleBase):
         input_lengths: Sequence[int] | np.ndarray | Any | None = None,
         src_key_padding_mask: Any | None = None,
     ) -> Any:
-        """Run Transformer sequence modeling over ``(T, B, input_dim)`` features.
-
-        Args:
-            features: Time-major visual features of shape ``(T, B, input_dim)``.
-            input_lengths: Optional per-sample valid sequence lengths of length
-                ``B`` used to build ``src_key_padding_mask`` when
-                ``src_key_padding_mask`` is not explicitly provided.
-            src_key_padding_mask: Optional boolean mask of shape ``(B, T)``
-                where ``True`` marks padded columns.
-
-        Returns:
-            Contextualized sequence features of shape ``(T, B, output_dim)``.
-        """
         if src_key_padding_mask is None and input_lengths is not None:
             if isinstance(input_lengths, torch.Tensor):
                 lengths_tensor = input_lengths.to(device=features.device, dtype=torch.long)

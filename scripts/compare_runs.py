@@ -65,66 +65,56 @@ KORIE_COMPARABILITY_FOOTNOTE = (
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Create the CLI argument parser for comparing OCR experiment runs."""
     parser = argparse.ArgumentParser(
-        description=(
-            "Aggregate FairShare OCR run_summary.json, metrics.csv/json, and eval_*.json "
-            "artifacts into a Markdown comparison table, JSON summary, and top-K CER error list."
-        ),
+        description="Compare FairShare OCR runs into a Markdown table, JSON summary, and top-K CER error list.",
     )
     parser.add_argument(
         "--runs",
         type=Path,
         nargs="+",
         default=None,
-        help="One or more run directories to compare.",
+        help="Run directories to compare.",
     )
     parser.add_argument(
         "--runs-dir",
         type=Path,
         default=None,
-        help="Parent directory whose subdirectories are discovered as run directories.",
+        help="Parent directory containing run subdirectories.",
     )
     parser.add_argument(
         "--eval-file",
         type=str,
         default="eval_*.json",
-        help="Glob pattern for evaluation JSON files inside each run dir (default: eval_*.json).",
+        help="Glob pattern for eval JSON files (default: eval_*.json).",
     )
     parser.add_argument(
         "--include-korie-baselines",
         action="store_true",
-        help=(
-            "Append published KORIE baselines (PaddleOCR 15.84%% CER / 26.73%% WER, "
-            "Attention-BiGRU 22.69%% CER / 44.47%% WER) with an explicit comparability footnote."
-        ),
+        help="Append published KORIE OCR baselines with comparability footnote.",
     )
     parser.add_argument(
         "--group-seeds",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help=(
-            "Aggregate multi-seed runs (e.g. *_seed42, *_seed123, *_seed777) into mean ± std "
-            "summary rows when multiple seed runs exist (default: enabled)."
-        ),
+        help="Group multi-seed runs (*_seedN) into mean ± std rows (default: enabled).",
     )
     parser.add_argument(
         "--top-errors",
         type=int,
         default=10,
-        help="Number of highest-CER prediction errors to extract per run (default: 10; 0 disables).",
+        help="Highest-CER errors to extract per run (default: 10; 0 disables).",
     )
     parser.add_argument(
         "--markdown-out",
         type=Path,
         default=None,
-        help="Optional path to write the Markdown comparison report.",
+        help="Output path for Markdown report.",
     )
     parser.add_argument(
         "--json-out",
         type=Path,
         default=None,
-        help="Optional path to write the structured JSON comparison summary.",
+        help="Output path for JSON summary.",
     )
     return parser
 
@@ -289,11 +279,7 @@ def extract_top_errors(
     run_dir: Path,
     top_k: int = 10,
 ) -> list[dict[str, Any]]:
-    """Extract the top-K highest-CER prediction errors from saved prediction JSON files.
-
-    When multiple prediction files exist (e.g. val + test, greedy + beam_search),
-    prefers the primary test-split prediction file to avoid duplicate samples.
-    """
+    """Extract top-K highest-CER errors, preferring the primary test-split prediction file."""
     if top_k <= 0 or not prediction_files:
         return []
 

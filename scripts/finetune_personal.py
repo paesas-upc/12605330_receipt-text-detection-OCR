@@ -1,19 +1,5 @@
 #!/usr/bin/env python3
-"""Step C CLI: Vocab expansion, weight-preserving fine-tuning, and Zero-Shot vs. Fine-Tuned evaluation.
-
-Workflow:
-  1. Load approved personal receipt line crops from ``<crops-dir>/draft_manifest.json``
-     (or ``.jpg``+``.txt`` pairs if no manifest exists; always excludes ``status='skipped'``).
-  2. Build strict receipt-disjoint ``train/val/test`` splits (default ``15/3/6``) and save
-     ``personal_splits.json``.
-  3. Evaluate **Zero-Shot** (pre-trained KORIE checkpoint + base KORIE vocab) on the test split.
-  4. Expand the vocabulary strictly from the personal ``train`` split and save ``personal_vocab.json``.
-  5. Transfer backbone, sequence head, and shared classifier rows via
-     :func:`src.models.transfer.adapt_ocr_model_for_expanded_vocab`.
-  6. Fine-tune with :class:`src.engine.Trainer` selecting ``best.pt`` by ``val_cer``.
-  7. Evaluate **Fine-Tuned** ``best.pt`` on the exact same test split and write
-     ``personal_comparison.json`` and ``personal_comparison.md``.
-"""
+"""Expand vocab, transfer KORIE OCR weights, fine-tune on personal receipts, and compare zero-shot vs. fine-tuned."""
 
 from __future__ import annotations
 
@@ -61,111 +47,98 @@ _IMAGE_EXTENSIONS: tuple[str, ...] = (".jpg", ".jpeg", ".png", ".webp")
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Create the CLI argument parser for personal receipt fine-tuning."""
     parser = argparse.ArgumentParser(
-        description=(
-            "Expand vocabulary from personal receipt training crops, transfer KORIE OCR weights, "
-            "fine-tune on personal receipts, and compare Zero-Shot vs. Fine-Tuned test CER/WER."
-        ),
+        description="Fine-tune a KORIE OCR checkpoint on personal receipt crops and compare against zero-shot.",
     )
     parser.add_argument(
         "--crops-dir",
         type=Path,
         required=True,
-        help=(
-            "Directory containing cropped receipt lines (draft_manifest.json and/or "
-            "<receipt_id>_<idx>.jpg + .txt pairs)."
-        ),
+        help="Directory of cropped receipt lines (draft_manifest.json or .jpg/.txt pairs).",
     )
     parser.add_argument(
         "--base-checkpoint",
         type=Path,
         required=True,
-        help="Path to pre-trained KORIE model checkpoint (.pt, e.g. checkpoints/best.pt).",
+        help="Pre-trained KORIE checkpoint (.pt).",
     )
     parser.add_argument(
         "--base-vocab",
         type=Path,
         default=None,
-        help=(
-            "Path to base KORIE CharVocab JSON (auto-discovered as vocab.json near "
-            "--base-checkpoint if omitted)."
-        ),
+        help="Base KORIE vocab.json (auto-discovered near --base-checkpoint if omitted).",
     )
     parser.add_argument(
         "--config",
         type=Path,
         default=Path("configs/personal_finetune.yaml"),
-        help="Path to fine-tuning YAML config (default: configs/personal_finetune.yaml).",
+        help="Fine-tuning YAML config (default: configs/personal_finetune.yaml).",
     )
     parser.add_argument(
         "--output-dir",
         type=Path,
         default=None,
-        help="Output directory for splits, expanded vocab, checkpoints, logs, and comparison reports.",
+        help="Output directory for splits, vocab, checkpoints, logs, and reports.",
     )
     parser.add_argument(
         "--train-receipts",
         type=int,
         default=15,
-        help="Target number of unique receipts in train split (default: 15).",
+        help="Unique receipts in train split (default: 15).",
     )
     parser.add_argument(
         "--val-receipts",
         type=int,
         default=3,
-        help="Target number of unique receipts in val split (default: 3).",
+        help="Unique receipts in val split (default: 3).",
     )
     parser.add_argument(
         "--test-receipts",
         type=int,
         default=6,
-        help="Target number of unique receipts in test split (default: 6).",
+        help="Unique receipts in test split (default: 6).",
     )
     parser.add_argument(
         "--seed",
         type=int,
         default=42,
-        help="Random seed for receipt-disjoint splitting and fine-tuning (default: 42).",
+        help="Random seed (default: 42).",
     )
     parser.add_argument(
         "--epochs",
         type=int,
         default=30,
-        help="Number of fine-tuning epochs (default: 30).",
+        help="Fine-tuning epochs (default: 30).",
     )
     parser.add_argument(
         "--batch-size",
         type=int,
         default=16,
-        help="Mini-batch size for fine-tuning and evaluation (default: 16).",
+        help="Batch size (default: 16).",
     )
     parser.add_argument(
         "--decode-strategy",
         type=str,
         choices=("greedy", "beam_search"),
         default="greedy",
-        help="CTC decoding strategy for test evaluation ('greedy' or 'beam_search'; default: greedy).",
+        help="CTC decoding strategy (default: greedy).",
     )
     parser.add_argument(
         "--beam-width",
         type=int,
         default=5,
-        help="Beam width when --decode-strategy=beam_search (default: 5).",
+        help="Beam width for beam_search (default: 5).",
     )
     parser.add_argument(
         "--device",
         type=str,
         default="auto",
-        help="Compute device ('auto', 'cuda', or 'cpu'; default: auto).",
+        help="Compute device: auto, cuda, or cpu (default: auto).",
     )
     parser.add_argument(
         "--include-pending",
         action="store_true",
-        help=(
-            "Include records with status='pending' in draft_manifest.json "
-            "(default: only status='approved'; status='skipped' is always excluded)."
-        ),
+        help="Include 'pending' entries from draft_manifest.json ('skipped' is always excluded).",
     )
     return parser
 
@@ -201,15 +174,7 @@ def load_personal_crop_records(
     include_pending: bool = False,
     unicode_normalization: str | None = "NFC",
 ) -> tuple[list[SampleRecord], dict[str, Any]]:
-    """Load personal receipt line crops from ``draft_manifest.json`` or ``.jpg``+``.txt`` pairs.
-
-    When ``<crops-dir>/draft_manifest.json`` exists:
-      - Always excludes ``status == 'skipped'``.
-      - Includes ``status == 'approved'`` (and ``status == 'pending'`` only when
-        ``include_pending=True``).
-    When no manifest exists:
-      - Loads every image file in ``crops_dir`` that has a non-empty matching ``.txt`` sidecar.
-    """
+    """Load personal receipt crops from draft_manifest.json (excluding skipped) or .jpg/.txt pairs."""
     root = Path(crops_dir)
     if not root.exists() or not root.is_dir():
         raise FileNotFoundError(f"Personal crops directory not found: {root}")
@@ -628,7 +593,6 @@ def format_comparison_markdown(payload: Mapping[str, Any]) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entrypoint for Step C personal receipt transfer fine-tuning and evaluation."""
     parser = build_parser()
     args = parser.parse_args(argv)
 
@@ -667,14 +631,12 @@ def main(argv: list[str] | None = None) -> int:
     data_cfg = cfg.get("data", {})
     unicode_norm = data_cfg.get("unicode_normalization", "NFC")
 
-    # 1. Load approved personal receipt crops.
     records, load_stats = load_personal_crop_records(
         args.crops_dir,
         include_pending=bool(args.include_pending),
         unicode_normalization=unicode_norm,
     )
 
-    # 2. Build strict receipt-disjoint splits (default 15/3/6) and persist manifest.
     splits = build_exact_receipt_splits(
         records,
         train_receipts=int(args.train_receipts),
@@ -705,7 +667,6 @@ def main(argv: list[str] | None = None) -> int:
         },
     )
 
-    # 3. Load base KORIE vocabulary and checkpoint.
     base_vocab_path = resolve_base_vocab_path(args.base_vocab, args.base_checkpoint)
     base_vocab = CharVocab.load(base_vocab_path)
 
@@ -719,11 +680,10 @@ def main(argv: list[str] | None = None) -> int:
             f"base vocab at {base_vocab_path} (len={len(base_vocab)})."
         )
 
-    # Disable ImageNet weight download since we load weights from --base-checkpoint.
+    # Skip ImageNet download since weights come from --base-checkpoint.
     model_cfg_no_download = copy.deepcopy(cfg)
     set_by_dotted_key(model_cfg_no_download, "model.pretrained", False)
 
-    # 4. Zero-Shot evaluation (base KORIE checkpoint + base KORIE vocab) on test split.
     zero_shot_model = build_model_from_config(model_cfg_no_download, vocab_size=len(base_vocab))
     restore_checkpoint_state(base_ckpt, zero_shot_model, strict=True)
 
@@ -756,7 +716,6 @@ def main(argv: list[str] | None = None) -> int:
     del zero_shot_trainer
     del zero_shot_model
 
-    # 5. Expand vocabulary strictly from personal train split and save personal_vocab.json.
     expanded_vocab, _old_to_new_map = expand_vocab_and_build_mapping(
         base_vocab,
         (rec.text for rec in splits["train"]),
@@ -766,7 +725,6 @@ def main(argv: list[str] | None = None) -> int:
     expanded_vocab.save(vocab_out_path)
     expanded_test_oov = expanded_vocab.compute_oov_stats(test_texts)
 
-    # 6. Build expanded-vocab model and transfer KORIE weights.
     ft_model = build_model_from_config(model_cfg_no_download, vocab_size=len(expanded_vocab))
     transfer_stats = adapt_ocr_model_for_expanded_vocab(
         ft_model,
@@ -775,7 +733,6 @@ def main(argv: list[str] | None = None) -> int:
         expanded_vocab,
     )
 
-    # 7. Fine-tune on personal train/val splits, selecting best.pt on val_cer.
     ft_split_map: dict[str, list[SampleRecord]] = {
         "train": splits["train"],
         "test": splits["test"],
@@ -806,7 +763,6 @@ def main(argv: list[str] | None = None) -> int:
             val_loader=ft_loaders.get("val"),
         )
 
-    # 8. Reload best.pt and evaluate on the exact same test split.
     best_ckpt_path = ckpt_manager.best_path if ckpt_manager.has_best() else ckpt_manager.latest_path
     if best_ckpt_path.is_file():
         best_ckpt = ckpt_manager.load_checkpoint(best_ckpt_path, map_location="cpu")
@@ -828,7 +784,6 @@ def main(argv: list[str] | None = None) -> int:
         encoding="utf-8",
     )
 
-    # 9. Write personal_comparison.json and personal_comparison.md.
     comparison_payload = build_comparison_payload(
         metadata={
             "crops_dir": str(args.crops_dir),

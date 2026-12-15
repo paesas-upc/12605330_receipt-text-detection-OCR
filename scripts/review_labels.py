@@ -1,19 +1,5 @@
 #!/usr/bin/env python3
-"""Zero-dependency local browser reviewer for auto-labeled receipt line crops.
-
-Step B of the personal receipt fine-tuning workflow:
-- Uses only Python standard library modules (``http.server``, ``json``, ``pathlib``,
-  ``threading``, ``webbrowser``) — no external dependencies required.
-- Displays a single-page HTML/JS app with progress bar & counts
-  (reviewed/total/approved/skipped), zoomed strip image, UTF-8 text box supporting
-  German characters (ä ö ü Ä Ö Ü ß €), and keyboard shortcuts:
-  - ``Enter``: Approve & Next
-  - ``Escape`` (or Skip button): Skip / Discard junk box
-  - ``Prev`` button (or ``Alt+Left``): Go back to previous crop
-- Immediately persists every action to both ``<crop>.txt`` and
-  ``draft_manifest.json`` (``status='approved'`` or ``status='skipped'``) via atomic
-  file replacement so review progress is never lost.
-"""
+"""Zero-dependency local browser UI for reviewing auto-labeled receipt line crops."""
 
 from __future__ import annotations
 
@@ -226,10 +212,7 @@ class ReviewStore:
             }
 
     def get_next_index(self, start_after: int = -1) -> int | None:
-        """Return the next ``pending`` record index after ``start_after`` (wrapping around).
-
-        Returns ``None`` when no pending records remain.
-        """
+        """Return next pending index after ``start_after`` (wrapping around), or None."""
         with self._lock:
             n = len(self.records)
             if n == 0:
@@ -994,35 +977,31 @@ def create_review_server(
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Create the CLI argument parser for the local browser label reviewer."""
     parser = argparse.ArgumentParser(
-        description=(
-            "Launch a zero-dependency local browser UI to review and correct "
-            "auto-labeled receipt crops with instant persistence."
-        ),
+        description="Launch local browser UI to review and correct auto-labeled receipt crops.",
     )
     parser.add_argument(
         "--crops-dir",
         type=Path,
         required=True,
-        help="Directory containing cropped .jpg/.txt files and draft_manifest.json.",
+        help="Directory with cropped .jpg/.txt files and draft_manifest.json.",
     )
     parser.add_argument(
         "--host",
         type=str,
         default="127.0.0.1",
-        help="Host interface to bind (default: 127.0.0.1).",
+        help="Bind host (default: 127.0.0.1).",
     )
     parser.add_argument(
         "--port",
         type=int,
         default=8000,
-        help="TCP port to listen on (default: 8000).",
+        help="Bind port (default: 8000).",
     )
     parser.add_argument(
         "--no-browser",
         action="store_true",
-        help="Do not automatically open the reviewer URL in the default browser.",
+        help="Do not auto-open the browser.",
     )
     return parser
 

@@ -109,20 +109,14 @@ def _extract_balanced_braces(text: str) -> list[str]:
 
 
 def extract_json_from_response(text: str) -> dict[str, Any]:
-    """Extract a JSON object from an LLM response, handling fences and noisy text.
-
-    Raises:
-        ValueError: If no valid JSON object can be extracted from ``text``.
-    """
+    """Extract a JSON object from an LLM response, handling fences and surrounding text."""
     if not isinstance(text, str) or not text.strip():
         raise ValueError("Empty LLM response; expected a JSON object.")
 
-    # 1. Direct JSON object.
     parsed = _try_parse_json_object(text)
     if parsed is not None:
         return parsed
 
-    # 2. Markdown code fences (```json ... ``` or ``` ... ```).
     for match in _FENCED_JSON_RE.finditer(text):
         fenced = match.group(1)
         parsed = _try_parse_json_object(fenced)
@@ -133,7 +127,6 @@ def extract_json_from_response(text: str) -> dict[str, Any]:
             if parsed is not None:
                 return parsed
 
-    # 3. Balanced brace scan over noisy surrounding text.
     for block in _extract_balanced_braces(text):
         parsed = _try_parse_json_object(block)
         if parsed is not None:
@@ -143,12 +136,7 @@ def extract_json_from_response(text: str) -> dict[str, Any]:
 
 
 class QwenReceiptParser(ReceiptParser):
-    """Structured receipt parser powered by Qwen2.5-3B-Instruct (optional 4-bit).
-
-    Designed for free Colab T4 GPUs with ``load_in_4bit=True`` via
-    ``transformers`` + ``bitsandbytes``, while supporting an injectable
-    ``generate_fn`` for fast, dependency-free CPU unit testing.
-    """
+    """Receipt parser backed by Qwen2.5-3B-Instruct (optional 4-bit) with rule-based fallback."""
 
     name: str = "qwen"
 

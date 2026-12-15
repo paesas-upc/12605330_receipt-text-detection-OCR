@@ -33,12 +33,7 @@ SUPPORTED_SEQUENCE_HEADS = ("bigru", "transformer")
 
 
 class BiGRUSequenceHead(_ModuleBase):
-    """Multi-layer (default 2-layer) bidirectional GRU sequence head with dropout.
-
-    Expects time-major features of shape ``(T, B, input_dim)`` and returns
-    contextualized features of shape ``(T, B, output_dim)`` where
-    ``output_dim = hidden_dim * (2 if bidirectional else 1)``.
-    """
+    """Bidirectional GRU sequence head over time-major (T, B, D) features."""
 
     def __init__(
         self,
@@ -78,17 +73,12 @@ class BiGRUSequenceHead(_ModuleBase):
         self.dropout = nn.Dropout(p=self.dropout_p)
 
     def forward(self, features: Any) -> Any:
-        """Run BiGRU over time-major sequence ``(T, B, input_dim)``."""
         output, _ = self.gru(features)
         return self.dropout(output)
 
 
 class OCRModel(_ModuleBase):
-    """End-to-end CTC OCR recognizer: ResNet-18 backbone + sequence head + linear CTC head.
-
-    ``forward(images)`` accepts ``(B, C, H, W)`` tensors and returns CTC
-    log-probabilities of shape ``(T, B, vocab_size)`` via ``log_softmax``.
-    """
+    """End-to-end CTC OCR model: ResNet-18 backbone + sequence head + linear CTC head."""
 
     def __init__(
         self,
@@ -200,7 +190,6 @@ class OCRModel(_ModuleBase):
         *,
         max_output_width: int | None = None,
     ) -> list[int] | np.ndarray | Any:
-        """Compute CTC ``input_lengths`` corresponding to input ``image_widths``."""
         return self.backbone.output_widths(
             image_widths,
             max_output_width=max_output_width,
@@ -211,18 +200,10 @@ class OCRModel(_ModuleBase):
         images: Any,
         image_widths: Sequence[int] | np.ndarray | Any | None = None,
     ) -> Any:
-        """Forward pass returning time-major CTC log-probabilities ``(T, B, vocab_size)``.
-
-        Args:
-            images: Input image batch of shape ``(B, C, H, W)``.
-            image_widths: Optional 1D valid (unpadded) image widths in pixels.
-                When ``sequence_head == 'transformer'``, these are converted via
-                :meth:`compute_output_widths` to mask padded right columns in
-                self-attention. Ignored when ``sequence_head == 'bigru'``.
-        """
         visual_features = self.backbone(images)  # (B, 512, T)
         seq_input = visual_features.permute(2, 0, 1).contiguous()  # (T, B, 512)
         if self.sequence_head_type == "transformer" and image_widths is not None:
+            # Mask right-padded columns so self-attention ignores padding.
             input_lengths = self.compute_output_widths(
                 image_widths,
                 max_output_width=int(seq_input.shape[0]),
@@ -235,7 +216,6 @@ class OCRModel(_ModuleBase):
 
 
 def count_parameters(model: Any) -> dict[str, int]:
-    """Return total, trainable, and frozen parameter counts for a PyTorch model."""
     if not hasattr(model, "parameters") or not callable(model.parameters):
         raise TypeError(
             f"Expected a model with a callable .parameters() method, got {type(model)!r}."
@@ -259,16 +239,7 @@ def validate_model_config(
     cfg: Mapping[str, Any],
     vocab_size: int,
 ) -> dict[str, Any]:
-    """Validate and normalize model hyperparameters from a config mapping.
-
-    Accepts either a full experiment config (with a ``"model"`` section and
-    optional ``"data"`` section, as in ``configs/base.yaml``) or a flat model
-    config dictionary. Runs in pure Python without requiring PyTorch.
-
-    Raises:
-        TypeError: If ``cfg`` or a nested config section is not a mapping.
-        ValueError: If any hyperparameter or ``vocab_size`` is invalid.
-    """
+    """Validate and normalize model hyperparameters from a full or flat config dict."""
     if not isinstance(cfg, Mapping):
         raise TypeError(f"cfg must be a mapping, got {type(cfg)!r}.")
 
@@ -377,16 +348,6 @@ def build_model_from_config(
     cfg: Mapping[str, Any],
     vocab_size: int,
 ) -> OCRModel:
-    """Validate ``cfg`` and instantiate an :class:`OCRModel`.
-
-    Args:
-        cfg: Full YAML config dict (containing ``model`` and optionally ``data``)
-            or flat model section dict.
-        vocab_size: Total CTC vocabulary size including the blank token.
-
-    Returns:
-        Configured :class:`OCRModel` instance.
-    """
     params = validate_model_config(cfg, vocab_size)
     return OCRModel(**params)
 

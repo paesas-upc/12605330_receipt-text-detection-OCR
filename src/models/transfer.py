@@ -61,23 +61,7 @@ def expand_vocab_and_build_mapping(
     *,
     min_freq: int = 1,
 ) -> tuple[CharVocab, dict[int, int]]:
-    """Expand ``base_vocab`` with new NFC characters from ``new_texts``.
-
-    All tokens from ``base_vocab`` are preserved at their exact original indices
-    (``0..len(base_vocab)-1``). Newly observed Unicode NFC characters (e.g.
-    Latin letters ``a-z``/``A-Z``, German umlauts ``ä``, ``ö``, ``ü``, ``ß``,
-    and ``€``) meeting ``min_freq`` are deterministically sorted and appended.
-
-    Args:
-        base_vocab: Pre-trained base character vocabulary (e.g. KORIE vocab).
-        new_texts: Iterable of target training transcriptions.
-        min_freq: Minimum character occurrence count in ``new_texts`` required
-            to append a new character (default: 1).
-
-    Returns:
-        Tuple ``(expanded_vocab, old_to_new_id_map)`` where ``old_to_new_id_map``
-        maps every token ID in ``base_vocab`` to its index in ``expanded_vocab``.
-    """
+    """Append new NFC characters from new_texts to base_vocab, preserving existing indices."""
     if not isinstance(base_vocab, CharVocab):
         raise TypeError(f"base_vocab must be a CharVocab instance, got {type(base_vocab)!r}.")
     if int(min_freq) < 1:
@@ -130,27 +114,7 @@ def adapt_ocr_model_for_expanded_vocab(
     old_vocab: CharVocab,
     new_vocab: CharVocab,
 ) -> dict[str, Any]:
-    """Transfer weights from a base checkpoint into a model with an expanded vocabulary.
-
-    Loads all shape-compatible ``backbone`` and ``sequence_head`` parameters from
-    ``old_state_dict``, and copies every shared character row of ``classifier.weight``
-    and ``classifier.bias`` matched by token string between ``old_vocab`` and
-    ``new_vocab`` (preserving ``<blank>``=0, ``<unk>``=1, digits ``0-9``, punctuation,
-    and any shared letters). Newly added character rows keep their fresh random
-    initialization in ``model``.
-
-    Args:
-        model: Target OCR model initialized with ``vocab_size=len(new_vocab)``.
-        old_state_dict: Source model ``state_dict`` (or full checkpoint dict
-            containing ``"model_state_dict"``).
-        old_vocab: Vocabulary corresponding to ``old_state_dict``.
-        new_vocab: Target (expanded) vocabulary corresponding to ``model``.
-
-    Returns:
-        Stats dictionary with keys ``copied_vocab_tokens``, ``new_vocab_tokens``,
-        ``loaded_param_keys``, ``skipped_param_keys``, ``old_vocab_size``, and
-        ``new_vocab_size``.
-    """
+    """Load compatible weights and copy shared classifier rows into an expanded-vocab model."""
     if not hasattr(model, "state_dict") or not callable(model.state_dict):
         raise TypeError(f"model must provide a callable .state_dict(), got {type(model)!r}.")
     if not hasattr(model, "load_state_dict") or not callable(model.load_state_dict):
@@ -294,14 +258,7 @@ def build_exact_receipt_splits(
     test_receipts: int = 6,
     seed: int = 42,
 ) -> dict[str, list[SampleRecord]]:
-    """Build strict receipt-disjoint ``train``/``val``/``test`` splits with exact receipt counts.
-
-    When the number of unique receipts in ``records`` equals
-    ``train_receipts + val_receipts + test_receipts``, assigns exact receipt
-    counts ``(train_receipts, val_receipts, test_receipts)``. Otherwise, falls
-    back to proportional allocation using the ratio of those counts. Asserts
-    zero receipt overlap across all three splits.
-    """
+    """Build receipt-disjoint train/val/test splits using exact counts when total matches."""
     n_train_target = int(train_receipts)
     n_val_target = int(val_receipts)
     n_test_target = int(test_receipts)

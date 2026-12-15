@@ -31,11 +31,7 @@ else:  # pragma: no cover - environment dependent
 
 
 class KorieOCRDataset(_DatasetBase):
-    """Dataset of cropped KORIE receipt text-line images and CTC character targets.
-
-    Inherits from ``torch.utils.data.Dataset`` when PyTorch is installed, and
-    falls back to ``object`` with ``__len__`` / ``__getitem__`` otherwise.
-    """
+    """Dataset of cropped receipt text-line images and CTC character targets."""
 
     def __init__(
         self,
@@ -148,23 +144,7 @@ def ctc_collate_fn(
     max_image_width: int | None = None,
     pad_fill_values: Sequence[float] | float | None = None,
 ) -> dict[str, Any]:
-    """Collate variable-width OCR samples into a right-padded CTC batch.
-
-    Args:
-        batch: Non-empty sequence of sample dicts from ``KorieOCRDataset``.
-        max_image_width: If set, right-pad all images to this fixed width
-            (must be >= every image width in the batch). If ``None``, right-pad
-            to the maximum image width present in the batch.
-        pad_fill_values: Scalar or per-channel float values used to fill padded
-            columns. Defaults to the ImageNet/grayscale normalized value of
-            white (``pad_value=255``).
-
-    Returns:
-        Dict with keys ``images`` (B, C, H, W), ``image_widths`` (B,),
-        ``targets`` (sum(target_lengths),), ``target_lengths`` (B,),
-        ``texts`` (list[str]), ``receipt_ids`` (list[str]), and
-        ``image_paths`` (list[str]).
-    """
+    """Right-pad variable-width OCR samples into a CTC batch dict."""
     if not batch:
         raise ValueError("ctc_collate_fn received an empty batch.")
 
@@ -273,7 +253,6 @@ def make_ctc_collate_fn(
     max_image_width: int | None = None,
     pad_fill_values: Sequence[float] | float | None = None,
 ) -> Callable[[Sequence[Mapping[str, Any]]], dict[str, Any]]:
-    """Return a picklable CTC collate callable configured with width/padding options."""
     return partial(
         ctc_collate_fn,
         max_image_width=max_image_width,
@@ -290,23 +269,7 @@ def create_dataloaders(
     train_transform: Callable[[Image.Image], Any] | None = None,
     eval_transform: Callable[[Image.Image], Any] | None = None,
 ) -> dict[str, Any]:
-    """Build PyTorch DataLoaders for each split present in ``splits``.
-
-    Args:
-        cfg: Parsed configuration dictionary (e.g. from ``configs/base.yaml``).
-        splits: Mapping of split name (``train``, ``val``, ``test``) to ``SampleRecord`` list.
-        vocab: Character vocabulary used for encoding targets.
-        fixed_width: If True, pad every batch to ``data.max_image_width``;
-            otherwise pad dynamically to the max width in each batch.
-        train_transform: Optional custom transform override for the train split.
-        eval_transform: Optional custom transform override for non-train splits.
-
-    Returns:
-        Dictionary mapping each split name in ``splits`` to a ``torch.utils.data.DataLoader``.
-
-    Raises:
-        ImportError: If PyTorch is not installed in the current environment.
-    """
+    """Build PyTorch DataLoaders for each split in splits."""
     if not TORCH_AVAILABLE:
         raise ImportError(
             "PyTorch is required for create_dataloaders; install torch or use "

@@ -35,97 +35,96 @@ from src.models import build_model_from_config  # noqa: E402
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Create the CLI argument parser for evaluation."""
     parser = argparse.ArgumentParser(
-        description="Evaluate a trained FairShare receipt OCR checkpoint on a KORIE split.",
+        description="Evaluate a trained FairShare OCR checkpoint on a KORIE split.",
     )
     parser.add_argument(
         "--config",
         type=Path,
         default=Path("configs/base.yaml"),
-        help="Path to experiment YAML config (default: configs/base.yaml).",
+        help="Experiment YAML config (default: configs/base.yaml).",
     )
     parser.add_argument(
         "--checkpoint",
         type=Path,
         required=True,
-        help="Path to trained model checkpoint (.pt, e.g. checkpoints/best.pt).",
+        help="Trained checkpoint path (.pt).",
     )
     parser.add_argument(
         "--data-dir",
         type=Path,
         default=None,
-        help="Override paths.data_dir (root directory containing KORIE dataset).",
+        help="Override paths.data_dir.",
     )
     parser.add_argument(
         "--split-mode",
         type=str,
         choices=("receipt_disjoint", "official"),
         default=None,
-        help="Override data.split_mode ('receipt_disjoint' or 'official').",
+        help="Override data.split_mode.",
     )
     parser.add_argument(
         "--split-manifest",
         type=Path,
         default=None,
-        help="Optional path to a saved split manifest JSON (overrides data.split_manifest).",
+        help="Override data.split_manifest with a saved split JSON.",
     )
     parser.add_argument(
         "--vocab-path",
         type=Path,
         default=None,
-        help="Optional path to CharVocab JSON (auto-discovered near checkpoint if omitted).",
+        help="CharVocab JSON (auto-discovered near checkpoint if omitted).",
     )
     parser.add_argument(
         "--split",
         type=str,
         choices=("train", "val", "test"),
         default="test",
-        help="Dataset split to evaluate (default: test).",
+        help="Split to evaluate (default: test).",
     )
     parser.add_argument(
         "--decode-strategy",
         type=str,
         choices=("greedy", "beam_search"),
         default=None,
-        help="CTC decoding strategy ('greedy' or 'beam_search'; default from config).",
+        help="CTC decoding strategy (default from config).",
     )
     parser.add_argument(
         "--beam-width",
         type=int,
         default=5,
-        help="Beam width when --decode-strategy=beam_search (default: 5).",
+        help="Beam width for beam_search (default: 5).",
     )
     parser.add_argument(
         "--output-dir",
         type=Path,
         default=None,
-        help="Optional directory to write evaluation metrics JSON.",
+        help="Directory to write eval metrics JSON.",
     )
     parser.add_argument(
         "--save-predictions",
         type=Path,
         default=None,
-        help="Optional path to save per-sample predictions JSON.",
+        help="Path to save per-sample predictions JSON.",
     )
     parser.add_argument(
         "--batch-size",
         type=int,
         default=None,
-        help="Optional override for data.batch_size.",
+        help="Override data.batch_size.",
     )
     parser.add_argument(
         "--device",
         type=str,
         default="auto",
-        help="Device to evaluate on ('auto', 'cuda', or 'cpu'; default: auto).",
+        help="Device: auto, cuda, or cpu (default: auto).",
     )
     parser.add_argument(
         "--override",
         action="append",
         default=[],
         metavar="KEY=VALUE",
-        help="Additional dotted config overrides (repeatable).",
+        help="Dotted config override (repeatable).",
     )
     return parser
 

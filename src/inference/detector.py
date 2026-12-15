@@ -1,14 +1,4 @@
-"""Off-the-shelf text detector plug-ins for FairShare receipt OCR inference.
-
-Provides a unified :class:`TextDetector` interface with:
-- :class:`ProjectionTextDetector`: pure Pillow/NumPy horizontal-band + horizontal-trim
-  line detector that runs on CPU with zero heavy dependencies and handles thermal
-  receipt illumination gradients via local background subtraction.
-- :class:`EasyOCRTextDetector`: thin detection-only wrapper around ``easyocr``.
-- :class:`PaddleOCRTextDetector`: thin detection-only wrapper around ``paddleocr``.
-- :func:`create_text_detector`: factory supporting ``'auto'``, ``'easyocr'``,
-  ``'paddleocr'``, and ``'projection'``.
-"""
+"""Text detector backends (projection, EasyOCR, PaddleOCR) for receipt inference."""
 
 from __future__ import annotations
 
@@ -79,12 +69,7 @@ def sort_boxes_reading_order(
     boxes: Sequence[DetectedBox],
     line_overlap_ratio: float = 0.5,
 ) -> list[DetectedBox]:
-    """Sort boxes top-to-bottom, then left-to-right within the same visual line.
-
-    Boxes whose vertical centers fall within ``line_overlap_ratio`` of the
-    current row's height are grouped onto the same visual line and sorted by
-    ``x1`` ascending.
-    """
+    """Sort boxes top-to-bottom, grouping overlapping rows left-to-right."""
     if len(boxes) <= 1:
         return list(boxes)
 
@@ -120,10 +105,7 @@ class TextDetector(ABC):
 
 
 def _find_true_runs(mask: np.ndarray, max_gap: int = 0) -> list[tuple[int, int]]:
-    """Return ``[(start, end), ...]`` half-open index runs of True values in a 1D bool array.
-
-    Adjacent runs separated by at most ``max_gap`` False elements are merged.
-    """
+    """Return half-open (start, end) True runs in a 1D bool array, merging gaps <= max_gap."""
     if mask.size == 0 or not bool(mask.any()):
         return []
 
@@ -138,12 +120,7 @@ def _find_true_runs(mask: np.ndarray, max_gap: int = 0) -> list[tuple[int, int]]
 
 
 class ProjectionTextDetector(TextDetector):
-    """Pure Pillow/NumPy horizontal-band + horizontal-trim receipt line detector.
-
-    Handles uneven receipt illumination by subtracting a locally smoothed
-    background estimate before computing horizontal and vertical ink
-    projections. Requires only Pillow and NumPy.
-    """
+    """Pure Pillow/NumPy projection-based line detector with local background subtraction."""
 
     def __init__(
         self,
@@ -175,18 +152,16 @@ class ProjectionTextDetector(TextDetector):
         w, h = gray_img.size
         gray_arr = np.asarray(gray_img, dtype=np.float32)
 
-        # Estimate slowly-varying local paper illumination with a large box blur.
+        # Local box blur approximates uneven paper illumination on thermal receipts.
         bg_radius = max(12, min(w, h) // 16)
         bg_img = gray_img.filter(ImageFilter.BoxBlur(radius=bg_radius))
         bg_arr = np.asarray(bg_img, dtype=np.float32)
 
-        # Ink is darker than the surrounding paper background.
         diff = np.maximum(0.0, bg_arr - gray_arr)
         max_diff = float(diff.max()) if diff.size > 0 else 0.0
         if max_diff < self.min_ink_contrast:
             return diff, np.zeros_like(diff, dtype=bool)
 
-        # Adaptive threshold combining minimum contrast floor and distribution spread.
         mean_diff = float(diff.mean())
         std_diff = float(diff.std())
         adaptive_thresh = mean_diff + self.threshold_std_scale * std_diff
@@ -216,7 +191,6 @@ class ProjectionTextDetector(TextDetector):
         if not bool(ink_mask.any()):
             return []
 
-        # 1. Horizontal projection -> candidate vertical line bands.
         row_counts = ink_mask.sum(axis=1)
         min_row_pixels = max(2, int(round(work_w * self.min_row_ink_ratio)))
         active_rows = row_counts >= min_row_pixels
@@ -233,7 +207,6 @@ class ProjectionTextDetector(TextDetector):
             if band_h < min_h_work:
                 continue
 
-            # 2. Vertical projection within band -> horizontal trim.
             band_ink = ink_mask[y1_w:y2_w, :]
             col_counts = band_ink.sum(axis=0)
             min_col_pixels = max(1, int(round(band_h * self.min_col_ink_ratio)))
@@ -246,7 +219,6 @@ class ProjectionTextDetector(TextDetector):
             if (x2_w - x1_w) < min_w_work:
                 continue
 
-            # Map back to original pixel coordinates with small padding.
             x1 = max(0, int(np.floor(x1_w * inv_scale_x)) - self.padding_x)
             y1 = max(0, int(np.floor(y1_w * inv_scale_y)) - self.padding_y)
             x2 = min(orig_w, int(np.ceil(x2_w * inv_scale_x)) + self.padding_x)
@@ -255,7 +227,6 @@ class ProjectionTextDetector(TextDetector):
             if (x2 - x1) < self.min_line_width or (y2 - y1) < self.min_line_height:
                 continue
 
-            # Confidence heuristic from mean ink contrast inside the trimmed band.
             band_diff = diff[y1_w:y2_w, x1_w:x2_w]
             band_mask = band_ink[:, x1_w:x2_w]
             ink_strength = float(band_diff[band_mask].mean()) if bool(band_mask.any()) else 0.0
@@ -420,16 +391,7 @@ class PaddleOCRTextDetector(TextDetector):
 
 
 def create_text_detector(backend: str = "auto", **kwargs: Any) -> TextDetector:
-    """Create a :class:`TextDetector` by backend name.
-
-    Args:
-        backend: One of ``'auto'`` (tries ``easyocr`` -> ``paddleocr`` ->
-            ``projection``), ``'easyocr'``, ``'paddleocr'``, or ``'projection'``.
-        **kwargs: Forwarded to the selected detector constructor.
-
-    Returns:
-        Instantiated :class:`TextDetector`.
-    """
+    """Build a TextDetector for 'auto', 'easyocr', 'paddleocr', or 'projection'."""
     normalized = str(backend).strip().lower()
     if normalized == "auto":
         for cls in (EasyOCRTextDetector, PaddleOCRTextDetector):

@@ -21,7 +21,6 @@ from src.data.korie_inspect import (  # noqa: E402
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Create the CLI argument parser."""
     parser = argparse.ArgumentParser(
         description="Inspect and verify a local KORIE dataset directory.",
     )
@@ -29,31 +28,31 @@ def build_parser() -> argparse.ArgumentParser:
         "--data-dir",
         type=Path,
         default=Path("data/korie"),
-        help="Path to the local KORIE dataset root directory (default: data/korie).",
+        help="KORIE dataset root directory (default: data/korie).",
     )
     parser.add_argument(
         "-o",
         "--json-out",
         type=Path,
         default=None,
-        help="Optional path to write the full JSON inspection report.",
+        help="Output path for JSON inspection report.",
     )
     parser.add_argument(
         "--expected-receipts",
         type=int,
         default=None,
-        help="Optional expected unique receipt count (e.g., 748 or 774 for full KORIE).",
+        help="Expected unique receipt count (e.g. 748 or 774).",
     )
     parser.add_argument(
         "--no-verify-images",
         action="store_true",
-        help="Skip Pillow image header verification (only check file existence and size).",
+        help="Skip Pillow image header verification.",
     )
     parser.add_argument(
         "--top-chars",
         type=int,
         default=15,
-        help="Number of top frequent characters to display in the summary (default: 15).",
+        help="Top frequent characters to display (default: 15).",
     )
     parser.add_argument(
         "--print-download-info",
@@ -63,7 +62,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--strict",
         action="store_true",
-        help="Exit with non-zero status (1) if any verification check fails.",
+        help="Exit with status 1 if any check fails.",
     )
     return parser
 

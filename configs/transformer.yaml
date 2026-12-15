@@ -1,5 +1,4 @@
-# Transformer sequence-head configuration for FairShare receipt OCR experiments (Colab / Google Drive)
-# Matches configs/base.yaml on data, backbone, CTC, and evaluation settings for apples-to-apples ablation.
+# Transformer sequence-head config for FairShare OCR (matches configs/base.yaml for ablation)
 
 project:
   name: fairshare-ocr

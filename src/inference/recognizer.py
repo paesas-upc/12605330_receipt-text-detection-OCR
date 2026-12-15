@@ -1,12 +1,4 @@
-"""Trained FairShare receipt OCR inference wrapper.
-
-Loads a saved ``best.pt`` checkpoint, :class:`~src.data.vocab.CharVocab`, and
-experiment configuration, and exposes single-crop, batched-crop, and full-receipt
-inference (combining a :class:`~src.inference.detector.TextDetector` with the
-trained CTC recognizer).
-
-Imports cleanly even when PyTorch is not installed (exposing ``TORCH_AVAILABLE``).
-"""
+"""Inference wrapper for trained CTC receipt OCR checkpoints."""
 
 from __future__ import annotations
 
@@ -155,12 +147,7 @@ def _resolve_vocab(
 
 
 class ReceiptOCRPredictor:
-    """End-to-end OCR predictor wrapping a trained FairShare CTC checkpoint.
-
-    Supports loading from a saved ``best.pt`` checkpoint (when PyTorch is
-    installed) or wrapping a pre-built ``model`` object (useful for unit tests
-    and environments without PyTorch).
-    """
+    """Runs single-crop, batched, or full-receipt OCR using a trained checkpoint or custom model."""
 
     def __init__(
         self,
@@ -447,12 +434,11 @@ def merge_recognized_lines_by_row(
     if not recognized_lines:
         return []
 
-    # Separate boxed lines vs. unboxed lines while preserving sequence order.
     boxed = [line for line in recognized_lines if line.box is not None and line.text.strip()]
     if not boxed:
         return [line.text.strip() for line in recognized_lines if line.text.strip()]
 
-    # If mixed (both boxed and unboxed), preserve exact order by flushing boxed rows around unboxed lines.
+    # Preserve sequence order when boxed and unboxed lines are mixed.
     has_unboxed = any(line.box is None and line.text.strip() for line in recognized_lines)
     if has_unboxed:
         merged_mixed: list[str] = []
@@ -478,7 +464,6 @@ def merge_recognized_lines_by_row(
         assert line.box is not None
         placed = False
         for group in reversed(row_groups):
-            # Compare against the representative vertical span of the row group.
             rep_y1 = sum(item.box.y1 for item in group if item.box is not None) / len(group)
             rep_y2 = sum(item.box.y2 for item in group if item.box is not None) / len(group)
             rep_box = DetectedBox(0, int(round(rep_y1)), 1, int(round(rep_y2)))

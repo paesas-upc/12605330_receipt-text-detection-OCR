@@ -9,7 +9,6 @@ import numpy as np
 
 
 def _to_numpy(array_like: Any) -> np.ndarray:
-    """Convert a NumPy array, PyTorch tensor, or array-like object to a NumPy array."""
     if hasattr(array_like, "detach"):
         array_like = array_like.detach()
     if hasattr(array_like, "cpu"):
@@ -24,7 +23,6 @@ def _prepare_batch_array(
     input_lengths: Sequence[int] | Any | None,
     time_major: bool,
 ) -> tuple[np.ndarray, list[int]]:
-    """Normalize input array to shape ``(B, T, C)`` and resolve per-sample lengths."""
     arr = _to_numpy(array_like)
     if arr.ndim != 3:
         raise ValueError(
@@ -56,7 +54,6 @@ def _prepare_batch_array(
 
 
 def _log_add(a: float, b: float) -> float:
-    """Numerically stable log(exp(a) + exp(b))."""
     if a == -math.inf:
         return b
     if b == -math.inf:
@@ -72,20 +69,7 @@ def ctc_greedy_decode(
     input_lengths: Sequence[int] | Any | None = None,
     time_major: bool = True,
 ) -> list[str]:
-    """Decode CTC logits or probabilities using greedy argmax decoding.
-
-    Args:
-        logits_or_probs: NumPy array or PyTorch tensor of shape ``(T, B, C)`` when
-            ``time_major=True``, or ``(B, T, C)`` when ``time_major=False``.
-        vocab: Character vocabulary (e.g. ``CharVocab``) implementing ``decode``
-            and ``blank_id``.
-        input_lengths: Optional sequence/array/tensor of valid timestep counts
-            per batch item.
-        time_major: Whether the input has time on axis 0 (``(T, B, C)``).
-
-    Returns:
-        List of decoded strings of length ``B``.
-    """
+    """Greedy argmax CTC decoding for (T, B, C) or (B, T, C) logits/probabilities."""
     arr, lengths = _prepare_batch_array(logits_or_probs, input_lengths, time_major=time_major)
     batch_size, max_time, num_classes = arr.shape
     if batch_size == 0:
@@ -111,22 +95,7 @@ def ctc_beam_search_decode(
     beam_width: int = 5,
     time_major: bool = True,
 ) -> list[str]:
-    """Decode CTC log-probabilities using pure-Python prefix beam search.
-
-    Args:
-        log_probs: NumPy array or PyTorch tensor of log-probabilities with shape
-            ``(T, B, C)`` when ``time_major=True``, or ``(B, T, C)`` when
-            ``time_major=False``.
-        vocab: Character vocabulary (e.g. ``CharVocab``) implementing ``decode``
-            and ``blank_id``.
-        input_lengths: Optional sequence/array/tensor of valid timestep counts
-            per batch item.
-        beam_width: Number of active prefix beams to keep at each timestep (>= 1).
-        time_major: Whether the input has time on axis 0 (``(T, B, C)``).
-
-    Returns:
-        List of decoded strings of length ``B``.
-    """
+    """Pure-Python CTC prefix beam search over (T, B, C) or (B, T, C) log-probabilities."""
     if beam_width < 1:
         raise ValueError(f"beam_width must be >= 1, got {beam_width}.")
 
@@ -176,12 +145,10 @@ def ctc_beam_search_decode(
             for prefix, (p_b, p_nb) in beams.items():
                 p_total = _log_add(p_b, p_nb)
 
-                # 1. Extend with blank: stays on the same prefix.
                 cur_b, cur_nb = next_beams.get(prefix, (neg_inf, neg_inf))
                 cur_b = _log_add(cur_b, p_total + log_p_blank)
                 next_beams[prefix] = (cur_b, cur_nb)
 
-                # 2. Extend with each candidate non-blank token.
                 end_token = prefix[-1] if prefix else None
                 for token_id in candidate_tokens:
                     lp = float(step[token_id])
@@ -203,7 +170,6 @@ def ctc_beam_search_decode(
                         ext_nb = _log_add(ext_nb, p_total + lp)
                         next_beams[new_prefix] = (ext_b, ext_nb)
 
-            # Prune to top beam_width prefixes by total log-probability.
             ranked = sorted(
                 next_beams.items(),
                 key=lambda item: (_log_add(item[1][0], item[1][1]), item[0]),

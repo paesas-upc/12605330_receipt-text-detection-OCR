@@ -9,7 +9,6 @@ from src.parsing.base import ReceiptParser
 from src.parsing.schema import ParsedReceipt, ReceiptItem, parse_number
 
 
-# Date and time patterns (ISO, slash/dot DMY/YMD, Korean YYYY년 MM월 DD일).
 _DATE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\b(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})일?\b"),
     re.compile(r"\b(\d{1,2})\s*[.\-/]\s*(\d{1,2})\s*[.\-/]\s*(20\d{2})\b"),
@@ -17,11 +16,9 @@ _DATE_PATTERNS: tuple[re.Pattern[str], ...] = (
 )
 _TIME_RE = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?\b")
 
-# Separator / decoration lines.
 _SEPARATOR_RE = re.compile(r"^[\s\-_=*~.#:+/|\\]+$")
 _PURE_NUMBER_OR_CODE_RE = re.compile(r"^[\d\s\-/:.,#()]+$")
 
-# Lines unlikely to be merchant names in the header.
 _NON_MERCHANT_RE = re.compile(
     r"(?:^|\b)("
     r"영수증|고객용|가맹점용|매출전표|신용카드|현금영수증|사업자(?:등록)?번호|대표자|"
@@ -32,7 +29,6 @@ _NON_MERCHANT_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Table header lines to ignore during item extraction.
 _TABLE_HEADER_RE = re.compile(
     r"(?:품명|상품명|메뉴명|단가|수량|금액|합계금액|"
     r"\b(?:ITEM|ITEMS|DESCRIPTION|QTY|QUANTITY|PRICE|UNIT\s*PRICE|AMOUNT|"
@@ -40,7 +36,6 @@ _TABLE_HEADER_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Payment / footer metadata lines that are not line items.
 _NON_ITEM_LINE_RE = re.compile(
     r"(?:거스름돈|받은\s*금액|거스름|현금|카드\s*결제|신용\s*카드|체크\s*카드|"
     r"승인\s*번호|카드\s*번호|할부|포인트|적립|할인|에누리|봉사료|배달비|면세|과세|"
@@ -54,7 +49,6 @@ _NON_ITEM_LINE_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Summary field keyword matchers (checked in specific order: subtotal & tax before total).
 _SUBTOTAL_RE = re.compile(
     r"(?:소\s*계|공급\s*가액|과세\s*물품\s*가액|과세\s*금액|물품\s*가액|순\s*매출|"
     r"\b(?:SUB\s*-?\s*TOTAL|BASE\s+IMPONIBLE|NET\s*TOTAL|NETTO|SOUS\s*-?\s*TOTAL)\b)",
@@ -72,7 +66,6 @@ _TOTAL_STRONG_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Price token (matches 1,500 / 12,000원 / 2,50 € / 3.49 / EUR 4.50 / ₩5,000).
 _PRICE_PATTERN = (
     r"(?:(?:₩|€|\$|£|EUR|KRW|USD)\s*)?"
     r"-?\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?"
@@ -86,7 +79,6 @@ _PRICE_TOKEN_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Leading quantity pattern: "2 x Espresso 4.50" or "3x Croissant 0,85 2,55 €".
 _LEADING_QTY_RE = re.compile(
     r"^\s*(\d+(?:[.,]\d+)?)\s*(?:[xX×*]|개|ea|EA|pcs|PCS|ud|UD)?\s*[xX×]\s+(.+)$"
 )
@@ -94,17 +86,14 @@ _LEADING_COMPACT_QTY_RE = re.compile(
     r"^\s*(\d+(?:[.,]\d+)?)[xX×]\s+(.+)$"
 )
 
-# Trailing "qty x unit_price total_price" e.g. "Cafe Latte 2 x 3.50 7.00".
 _TRAILING_QTY_X_PRICE_RE = re.compile(
     rf"^(.+?)\s+(\d+(?:[.,]\d+)?)\s*[xX×]\s*({_PRICE_PATTERN})\s+({_PRICE_PATTERN})\s*$",
     re.IGNORECASE,
 )
-# Trailing "qty x unit_price" e.g. "Cafe Latte 2 x 3.50".
 _TRAILING_QTY_X_SINGLE_RE = re.compile(
     rf"^(.+?)\s+(\d+(?:[.,]\d+)?)\s*[xX×]\s*({_PRICE_PATTERN})\s*$",
     re.IGNORECASE,
 )
-# Trailing 3 numeric columns: "<name> <num1> <num2> <num3>" (Korean: unit_price qty total_price OR qty unit_price total_price).
 _TRAILING_THREE_NUMS_RE = re.compile(
     rf"^(.+?)\s+({_PRICE_PATTERN})\s+(\d+(?:[.,]\d+)?(?:\s*(?:개|ea|EA|병|잔|봉|팩|kg|g|ml|L))?)\s+({_PRICE_PATTERN})\s*$",
     re.IGNORECASE,
@@ -146,14 +135,12 @@ def _extract_rightmost_amount(line: str) -> float | None:
 
 def _extract_date(text: str) -> str | None:
     """Extract and normalize the first date found in ``text`` as YYYY-MM-DD."""
-    # Pattern 1: YYYY-MM-DD / YYYY.MM.DD / YYYY년 MM월 DD일
     m = _DATE_PATTERNS[0].search(text)
     if m:
         year, month, day = int(m.group(1)), int(m.group(2)), int(m.group(3))
         if 1 <= month <= 12 and 1 <= day <= 31:
             return f"{year:04d}-{month:02d}-{day:02d}"
 
-    # Pattern 2: DD/MM/YYYY or DD.MM.YYYY
     m = _DATE_PATTERNS[1].search(text)
     if m:
         d1, d2, year = int(m.group(1)), int(m.group(2)), int(m.group(3))
@@ -162,7 +149,6 @@ def _extract_date(text: str) -> str | None:
         if 1 <= d1 <= 12 and 1 <= d2 <= 31:
             return f"{year:04d}-{d1:02d}-{d2:02d}"
 
-    # Pattern 3: YY-MM-DD
     m = _DATE_PATTERNS[2].search(text)
     if m:
         yy, month, day = int(m.group(1)), int(m.group(2)), int(m.group(3))
@@ -230,7 +216,6 @@ class RuleBasedReceiptParser(ReceiptParser):
         total_line_idx: int | None = None
         summary_line_indices: set[int] = set()
 
-        # Pass 1: Extract date, time, merchant header, and summary amounts.
         for idx, line in enumerate(normalized_lines):
             if _SEPARATOR_RE.match(line):
                 continue
@@ -257,8 +242,7 @@ class RuleBasedReceiptParser(ReceiptParser):
                     merchant_name = line.strip()
                     merchant_line_idx = idx
 
-            # Summary lines: check subtotal and tax before total so "SUBTOTAL"
-            # is not misclassified as "TOTAL".
+            # Check subtotal and tax before total so "SUBTOTAL" is not matched as "TOTAL".
             if _SUBTOTAL_RE.search(line):
                 amount = _extract_rightmost_amount(line)
                 if amount is not None:
@@ -282,8 +266,8 @@ class RuleBasedReceiptParser(ReceiptParser):
                     summary_line_indices.add(idx)
                 continue
 
-        # Pass 2: Extract line items from remaining lines.
         for idx, line in enumerate(normalized_lines):
+            # Stop after Summe/Total so payment and footer lines are not parsed as items.
             if total_line_idx is not None and idx > total_line_idx:
                 break
             if idx == merchant_line_idx or idx in summary_line_indices:
@@ -363,10 +347,9 @@ class RuleBasedReceiptParser(ReceiptParser):
         if comma_item is not None:
             return comma_item
 
-        # Strip optional trailing European VAT class suffix attached to a price (e.g., "21,90B").
+        # Strip Austrian/European VAT class suffix attached to prices (e.g. "21,90B").
         line = re.sub(r"(\d[.,]\d{2})\s*[A-D]\s*$", r"\1", line)
 
-        # 1. Leading quantity: "2 x Espresso 4.50" or "3x Croissant 0,85 2,55 €"
         m_lead = _LEADING_QTY_RE.match(line) or _LEADING_COMPACT_QTY_RE.match(line)
         if m_lead:
             qty = parse_number(m_lead.group(1))
@@ -397,7 +380,6 @@ class RuleBasedReceiptParser(ReceiptParser):
                             total_price=price,
                         )
 
-        # 2. Trailing "<name> <qty> x <unit_price> <total_price>"
         m_tqx = _TRAILING_QTY_X_PRICE_RE.match(line)
         if m_tqx:
             name = _clean_item_name(m_tqx.group(1))
@@ -412,7 +394,6 @@ class RuleBasedReceiptParser(ReceiptParser):
                     total_price=total_p,
                 )
 
-        # 3. Trailing "<name> <qty> x <unit_price>"
         m_tqxs = _TRAILING_QTY_X_SINGLE_RE.match(line)
         if m_tqxs:
             name = _clean_item_name(m_tqxs.group(1))
@@ -426,9 +407,6 @@ class RuleBasedReceiptParser(ReceiptParser):
                     total_price=round(qty * unit_p, 2),
                 )
 
-        # 4. Trailing 3 numeric columns: "<name> <num1> <num2> <num3>"
-        #    Common on Korean receipts: "아메리카노 4,500 2 9,000" (unit_price, qty, total)
-        #    or European: "Coffee 2 3.50 7.00" (qty, unit_price, total).
         m_three = _TRAILING_THREE_NUMS_RE.match(line)
         if m_three:
             name = _clean_item_name(m_three.group(1))
@@ -446,7 +424,7 @@ class RuleBasedReceiptParser(ReceiptParser):
                 and n3 is not None
                 and _is_close(n1 * n2, n3)
             ):
-                # Decide whether (n1=unit_price, n2=qty) or (n1=qty, n2=unit_price).
+                # Korean receipts put (unit_price, qty, total); European receipts put (qty, unit_price, total).
                 if unit is not None or (n2 <= 99 and n1 >= n2):
                     return ReceiptItem(
                         name=name,
@@ -463,7 +441,6 @@ class RuleBasedReceiptParser(ReceiptParser):
                     total_price=n3,
                 )
 
-        # 5. Trailing "<name> <qty><unit> <total_price>" e.g. "우유 2개 5,600원"
         m_qu = _TRAILING_QTY_UNIT_PRICE_RE.match(line)
         if m_qu:
             name = _clean_item_name(m_qu.group(1))
@@ -479,7 +456,6 @@ class RuleBasedReceiptParser(ReceiptParser):
                     total_price=total_p,
                 )
 
-        # 6. Trailing "<name> <qty> <total_price>" or "<name> <unit_price> <total_price>"
         m_two = _TRAILING_TWO_NUMS_RE.match(line)
         if m_two:
             name = _clean_item_name(m_two.group(1))
@@ -504,15 +480,13 @@ class RuleBasedReceiptParser(ReceiptParser):
                             total_price=n2,
                         )
 
-        # 7. Simple 2-column line: "<name> <price>"
         m_one = _TRAILING_ONE_NUM_RE.match(line)
         if m_one:
             name = _clean_item_name(m_one.group(1))
             price_token = m_one.group(2).strip()
             price = parse_number(price_token)
             if _looks_like_valid_item_name(name) and price is not None and price > 0:
-                # Avoid mistaking trailing store numbers or postal codes for prices
-                # unless the token looks like a price (has decimal, comma, currency, or >= 100).
+                # Require a decimal, comma, currency symbol, or >= 100 to skip store/postal codes.
                 has_price_cue = bool(
                     re.search(r"[.,₩€$£원]|EUR|KRW|USD", price_token, re.IGNORECASE)
                     or price >= 100

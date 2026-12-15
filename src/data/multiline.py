@@ -14,11 +14,7 @@ from src.data.splits import SampleRecord
 
 
 def ctc_min_length(text: str) -> int:
-    """Return the minimum CTC timestep length required to emit ``text``.
-
-    Consecutive identical characters require an intervening CTC blank, so each
-    adjacent duplicate adds 1 to ``len(text)``.
-    """
+    # Consecutive identical chars require an intervening CTC blank.
     return len(text) + sum(1 for a, b in zip(text, text[1:]) if a == b)
 
 
@@ -29,15 +25,7 @@ def is_multiline_candidate(
     image_height: int = 48,
     downsample_factor: int = 4,
 ) -> bool:
-    """Return True if a crop is likely a multi-line column crop or CTC-infeasible.
-
-    A sample is flagged when either:
-    1. It is portrait-oriented (``height > width``) with at least 2 whitespace-
-       separated tokens, or
-    2. Its required CTC sequence length exceeds the expected feature sequence
-       length after resizing to ``image_height`` and downsampling by
-       ``downsample_factor``.
-    """
+    """Flag portrait multi-token crops or crops too narrow for CTC alignment."""
     if width <= 0 or height <= 0 or image_height <= 0 or downsample_factor <= 0:
         return False
 
@@ -55,12 +43,7 @@ def detect_horizontal_line_bands(
     min_gap: int = 2,
     pad: int = 2,
 ) -> list[tuple[int, int]]:
-    """Detect contiguous horizontal text-line bands ``(y0, y1)`` via row ink projection.
-
-    Uses grayscale conversion and a local per-row paper background estimate so
-    that faint thermal receipt ink and vertical illumination gradients are
-    handled cleanly without collapsing on solid synthetic test bars.
-    """
+    """Detect contiguous horizontal text-line bands (y0, y1) via row ink projection."""
     if min_line_height < 1:
         raise ValueError(f"min_line_height must be >= 1, got {min_line_height}")
     if min_gap < 0:
@@ -142,12 +125,7 @@ def split_multiline_crop(
     min_gap: int = 2,
     pad: int = 2,
 ) -> list[tuple[Image.Image, str]] | None:
-    """Split a multi-line crop into ``(crop_i, token_i)`` pairs on exact band match.
-
-    Splits ``text`` on whitespace into tokens and detects horizontal line bands.
-    Returns ``[(crop_i, token_i), ...]`` ONLY when ``len(tokens) >= 2`` and
-    ``len(bands) == len(tokens)``; otherwise returns ``None``.
-    """
+    """Split a multi-line crop into (crop, token) pairs only when band count matches token count."""
     tokens = text.split()
     if len(tokens) < 2:
         return None
@@ -192,17 +170,7 @@ def expand_multiline_records(
     min_gap: int = 2,
     pad: int = 2,
 ) -> tuple[list[SampleRecord], dict[str, Any]]:
-    """Expand multi-line column crop records into saved single-line ``.jpg`` crops.
-
-    - Single-line records are preserved with ``source_type="single_line"``.
-    - Multi-line candidates whose detected horizontal bands exactly match their
-      whitespace-separated tokens are cropped and saved as ``.jpg`` files under
-      ``output_dir``, emitting ``SampleRecord`` entries with
-      ``source_type="split_from_multiline"`` and the original ``receipt_id`` and
-      ``field_type``.
-    - Unmatched multi-line candidates are skipped by default, or retained with
-      ``source_type="multiline_unsplit"`` when ``keep_unmatched=True``.
-    """
+    """Expand multi-line column crop records into saved single-line .jpg crops."""
     out_root = Path(output_dir)
     root_path = Path(data_root) if data_root is not None else None
 

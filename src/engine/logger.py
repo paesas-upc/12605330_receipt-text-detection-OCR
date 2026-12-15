@@ -21,7 +21,6 @@ except ImportError:  # pragma: no cover - environment dependent
 
 
 def _to_json_safe(obj: Any) -> Any:
-    """Recursively convert values into JSON-serializable primitives."""
     if isinstance(obj, Path):
         return str(obj)
     if isinstance(obj, Mapping):
@@ -39,7 +38,6 @@ def _to_json_safe(obj: Any) -> Any:
 
 
 def _atomic_write_text(path: Path, text: str) -> Path:
-    """Atomically write UTF-8 text to ``path`` (Google Drive safe)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp_fd, tmp_name = tempfile.mkstemp(
         dir=str(path.parent),
@@ -60,11 +58,7 @@ def _atomic_write_text(path: Path, text: str) -> Path:
 
 
 class ExperimentLogger:
-    """Log per-epoch metrics to ``metrics.csv`` / ``metrics.json`` and ``run_summary.json``.
-
-    Optionally mirrors scalar metrics to a TensorBoard ``SummaryWriter`` when
-    ``enable_tensorboard=True`` and TensorBoard is installed.
-    """
+    """Log per-epoch metrics to metrics.csv, metrics.json, run_summary.json, and optional TensorBoard."""
 
     def __init__(
         self,
@@ -104,7 +98,6 @@ class ExperimentLogger:
                 )
 
     def load_history(self) -> list[dict[str, Any]]:
-        """Load previously logged epoch records from ``metrics.json`` if present."""
         if not self.metrics_json_path.exists():
             return []
         payload = json.loads(self.metrics_json_path.read_text(encoding="utf-8"))
@@ -113,7 +106,6 @@ class ExperimentLogger:
         return []
 
     def log_epoch(self, epoch: int, metrics: Mapping[str, Any]) -> dict[str, Any]:
-        """Record one epoch's metrics and persist ``metrics.csv`` and ``metrics.json``."""
         record: dict[str, Any] = {"epoch": int(epoch)}
         for key, value in metrics.items():
             if key == "epoch":
@@ -173,7 +165,6 @@ class ExperimentLogger:
         return _atomic_write_text(self.metrics_csv_path, buf.getvalue())
 
     def _infer_best_metrics(self) -> tuple[int | None, float | None, float | None]:
-        """Infer best (epoch, val_cer, val_wer) from logged history."""
         best_epoch: int | None = None
         best_cer: float | None = None
         best_wer: float | None = None
@@ -204,7 +195,6 @@ class ExperimentLogger:
         config: Mapping[str, Any] | None = None,
         extra: Mapping[str, Any] | None = None,
     ) -> Path:
-        """Write ``run_summary.json`` with model params, timing, best metrics, and config."""
         inferred_epoch, inferred_cer, inferred_wer = self._infer_best_metrics()
         resolved_best_epoch = best_epoch if best_epoch is not None else inferred_epoch
         resolved_best_cer = best_val_cer if best_val_cer is not None else inferred_cer
@@ -237,7 +227,6 @@ class ExperimentLogger:
         return _atomic_write_text(self.run_summary_path, content)
 
     def close(self) -> None:
-        """Flush and close the optional TensorBoard writer."""
         if self.writer is not None:
             self.writer.flush()
             self.writer.close()

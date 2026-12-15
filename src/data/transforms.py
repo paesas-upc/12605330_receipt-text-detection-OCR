@@ -1,9 +1,4 @@
-"""Image preprocessing and receipt augmentation transforms for FairShare OCR.
-
-Core PIL resize + right-padding and NumPy normalization work without PyTorch so
-geometry and preprocessing can be tested and inspected in lightweight Python
-environments. When PyTorch is installed, tensor outputs are produced directly.
-"""
+"""Image preprocessing and receipt augmentation transforms for FairShare OCR."""
 
 from __future__ import annotations
 
@@ -40,7 +35,6 @@ _TRANSFORM_PERSPECTIVE = (
 
 
 def default_norm_stats(channels: int = 3) -> tuple[tuple[float, ...], tuple[float, ...]]:
-    """Return default normalization mean and std for the given channel count."""
     if channels == 3:
         return IMAGENET_MEAN, IMAGENET_STD
     if channels == 1:
@@ -49,7 +43,6 @@ def default_norm_stats(channels: int = 3) -> tuple[tuple[float, ...], tuple[floa
 
 
 def convert_image_channels(image: Image.Image, channels: int = 3) -> Image.Image:
-    """Convert a PIL image to RGB (channels=3) or grayscale L (channels=1)."""
     if channels == 3:
         return image.convert("RGB")
     if channels == 1:
@@ -64,7 +57,6 @@ def compute_resized_width(
     max_image_width: int = 384,
     keep_aspect_ratio: bool = True,
 ) -> int:
-    """Compute target width preserving aspect ratio, capped at max_image_width."""
     if orig_width <= 0 or orig_height <= 0:
         raise ValueError(
             f"Image dimensions must be positive, got ({orig_width}, {orig_height})."
@@ -91,21 +83,7 @@ def resize_and_pad_pil(
     keep_aspect_ratio: bool = True,
     pad_to_max_width: bool = True,
 ) -> tuple[Image.Image, int]:
-    """Resize a PIL image to target height (capped width) and optionally right-pad.
-
-    Args:
-        image: Input PIL image.
-        image_height: Target height in pixels.
-        max_image_width: Maximum allowed width in pixels.
-        channels: Output channels (3 for RGB, 1 for grayscale).
-        pad_value: Pixel fill value in [0, 255] for right-padding.
-        keep_aspect_ratio: Whether to preserve original aspect ratio.
-        pad_to_max_width: If True, right-pad the resized image to max_image_width.
-
-    Returns:
-        Tuple of ``(processed_pil_image, valid_width)``, where ``valid_width`` is
-        the unpadded resized width (<= ``max_image_width``).
-    """
+    """Resize PIL image to target height (capped width) and optionally right-pad; returns (image, valid_width)."""
     if not (0 <= pad_value <= 255):
         raise ValueError(f"pad_value must be in [0, 255], got {pad_value}.")
 
@@ -133,7 +111,6 @@ def resize_and_pad_pil(
 
 
 def _fill_color_for_mode(mode: str, pad_value: int) -> int | tuple[int, ...]:
-    """Return a PIL fill color matching ``mode`` for scalar ``pad_value``."""
     v = int(max(0, min(255, pad_value)))
     if mode == "L":
         return v
@@ -148,7 +125,6 @@ def _solve_perspective_coeffs(
     dst_points: Sequence[tuple[float, float]],
     src_points: Sequence[tuple[float, float]],
 ) -> tuple[float, ...]:
-    """Solve 8 perspective transform coefficients mapping dst -> src for PIL."""
     matrix: list[list[float]] = []
     rhs: list[float] = []
     for (x_dst, y_dst), (x_src, y_src) in zip(dst_points, src_points):
@@ -169,7 +145,6 @@ def _apply_width_jitter(
     max_image_width: int | None,
     gen: random.Random,
 ) -> Image.Image:
-    """Horizontally scale width by ``1 +/- width_jitter`` before optional width cap."""
     orig_w, orig_h = image.size
     if orig_w <= 1 or width_jitter <= 0:
         return image
@@ -188,7 +163,6 @@ def _apply_rotation(
     pad_value: int,
     gen: random.Random,
 ) -> Image.Image:
-    """Apply mild in-plane rotation preserving image dimensions."""
     if rotation_deg <= 0:
         return image
     angle = gen.uniform(-rotation_deg, rotation_deg)
@@ -204,7 +178,6 @@ def _apply_shear(
     pad_value: int,
     gen: random.Random,
 ) -> Image.Image:
-    """Apply mild horizontal shear around vertical center."""
     if shear_deg <= 0:
         return image
     angle = gen.uniform(-shear_deg, shear_deg)
@@ -229,7 +202,6 @@ def _apply_perspective(
     pad_value: int,
     gen: random.Random,
 ) -> Image.Image:
-    """Apply mild random perspective warp while keeping text legible."""
     w, h = image.size
     if strength <= 0 or w < 4 or h < 4:
         return image
@@ -259,7 +231,6 @@ def _apply_gaussian_noise(
     noise_std: float,
     gen: random.Random,
 ) -> Image.Image:
-    """Add deterministic zero-mean Gaussian pixel noise in [0, 255]."""
     if noise_std <= 0:
         return image
     arr = np.asarray(image, dtype=np.float32)
@@ -274,7 +245,6 @@ def _apply_jpeg_compression(
     quality_range: tuple[int, int],
     gen: random.Random,
 ) -> Image.Image:
-    """Simulate JPEG compression artifacts via an in-memory roundtrip."""
     lo, hi = int(quality_range[0]), int(quality_range[1])
     lo = max(1, min(95, lo))
     hi = max(lo, min(95, hi))
@@ -296,7 +266,6 @@ def _apply_random_erasing(
     pad_value: int,
     gen: random.Random,
 ) -> Image.Image:
-    """Occlude a small rectangular patch to improve robustness to faded/smudged print."""
     w, h = image.size
     if w < 8 or h < 8:
         return image
@@ -353,15 +322,7 @@ def apply_receipt_augmentations(
     erasing_area_ratio_range: tuple[float, float] = (0.01, 0.04),
     pad_value: int = 255,
 ) -> Image.Image:
-    """Apply geometric and photometric augmentations tailored for thermal receipts.
-
-    Pure Pillow/NumPy implementation that works with or without PyTorch and is
-    fully deterministic when ``rng`` is a seeded ``random.Random`` instance.
-    Includes optional horizontal width jitter (before ``max_image_width`` cap),
-    mild rotation/shear (+/-3 deg), mild perspective warp, brightness/contrast
-    jitter, Gaussian blur, Gaussian noise, JPEG compression artifacts, and
-    small random erasing patches.
-    """
+    """Apply geometric and photometric augmentations for thermal receipt crops."""
     gen = rng if rng is not None else random
     out = image
 
@@ -414,7 +375,6 @@ def pil_to_normalized_array(
     std: Sequence[float] | None = None,
     normalize: bool = True,
 ) -> np.ndarray:
-    """Convert a PIL image into a float32 CHW NumPy array, optionally normalized."""
     converted = convert_image_channels(image, channels=channels)
     arr = np.asarray(converted, dtype=np.float32) / 255.0
     if channels == 1:
@@ -441,7 +401,6 @@ def pil_to_normalized_tensor(
     std: Sequence[float] | None = None,
     normalize: bool = True,
 ) -> Any:
-    """Convert a PIL image into a float32 CHW PyTorch tensor (requires torch)."""
     if not TORCH_AVAILABLE:
         raise ImportError(
             "PyTorch is required for pil_to_normalized_tensor; "
@@ -464,7 +423,6 @@ def normalized_pad_values(
     std: Sequence[float] | None = None,
     normalize: bool = True,
 ) -> tuple[float, ...]:
-    """Compute per-channel normalized float values corresponding to ``pad_value``."""
     base = float(pad_value) / 255.0
     if not normalize:
         return tuple(base for _ in range(channels))
@@ -475,11 +433,7 @@ def normalized_pad_values(
 
 
 class ReceiptImageTransform:
-    """End-to-end receipt crop transform returning a CHW tensor or NumPy array.
-
-    Supports aspect-ratio-preserving resize, optional right-padding, optional
-    mild training augmentations, channel conversion, and ImageNet normalization.
-    """
+    """Resize, optionally augment/pad, and normalize receipt crops to CHW tensors or arrays."""
 
     def __init__(
         self,
@@ -550,7 +504,6 @@ class ReceiptImageTransform:
 
     @property
     def pad_fill_values(self) -> tuple[float, ...]:
-        """Per-channel fill values matching ``pad_value`` in transformed space."""
         return normalized_pad_values(
             pad_value=self.pad_value,
             channels=self.channels,
@@ -638,7 +591,6 @@ def build_train_transform(
     return_width: bool = False,
     seed: int | None = None,
 ) -> ReceiptImageTransform:
-    """Build the default training transform with mild receipt augmentations."""
     return ReceiptImageTransform(
         image_height=image_height,
         max_image_width=max_image_width,
@@ -664,7 +616,6 @@ def build_eval_transform(
     return_tensor: bool | None = None,
     return_width: bool = False,
 ) -> ReceiptImageTransform:
-    """Build the deterministic validation/test transform."""
     return ReceiptImageTransform(
         image_height=image_height,
         max_image_width=max_image_width,
@@ -686,7 +637,6 @@ def build_transforms_from_config(
     return_tensor: bool | None = None,
     return_width: bool = False,
 ) -> tuple[ReceiptImageTransform, ReceiptImageTransform]:
-    """Create ``(train_transform, eval_transform)`` from a loaded YAML config dict."""
     data_cfg = cfg.get("data", {})
     common = dict(
         image_height=int(data_cfg.get("image_height", 48)),

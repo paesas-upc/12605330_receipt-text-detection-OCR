@@ -62,8 +62,6 @@ IMAGE_EXTENSIONS = frozenset({".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", 
 
 @dataclass(slots=True)
 class CropRecord:
-    """Single OCR crop annotation record."""
-
     split: str
     receipt_id: str
     image_path: Path
@@ -74,8 +72,6 @@ class CropRecord:
 
 @dataclass(slots=True)
 class SplitStats:
-    """Verification and count summary for a single dataset split."""
-
     split: str
     crop_count: int = 0
     receipt_count: int = 0
@@ -91,8 +87,6 @@ class SplitStats:
 
 @dataclass(slots=True)
 class VocabStats:
-    """Character vocabulary statistics computed on NFC-normalized text."""
-
     vocab_size: int = 0
     total_chars: int = 0
     nfc_changed_samples: int = 0
@@ -106,8 +100,6 @@ class VocabStats:
 
 @dataclass(slots=True)
 class DisjointnessReport:
-    """Receipt-level train/val/test split disjointness result."""
-
     is_disjoint: bool
     receipt_counts: dict[str, int]
     total_unique_receipts: int
@@ -116,8 +108,6 @@ class DisjointnessReport:
 
 @dataclass(slots=True)
 class InspectionReport:
-    """Full KORIE dataset inspection and verification report."""
-
     root_dir: str
     exists: bool
     detected_format: str
@@ -130,12 +120,10 @@ class InspectionReport:
     passed: bool = False
 
     def to_dict(self) -> dict[str, Any]:
-        """Convert the report to a JSON-serializable dictionary."""
         return asdict(self)
 
 
 def get_download_instructions(target_dir: str | Path | None = None) -> str:
-    """Return human-readable download instructions and reference URLs for KORIE."""
     dest = str(target_dir) if target_dir is not None else "data/korie"
     return (
         "KORIE Dataset Download & Setup Guide\n"
@@ -164,7 +152,6 @@ def get_download_instructions(target_dir: str | Path | None = None) -> str:
 
 
 def infer_receipt_id(image_path: Path, explicit_receipt_id: str | None = None) -> str:
-    """Infer a receipt-level identifier from an explicit field or crop path."""
     if explicit_receipt_id is not None and str(explicit_receipt_id).strip():
         return str(explicit_receipt_id).strip()
 
@@ -200,7 +187,6 @@ def _resolve_image_path(raw_path: str, base_dirs: Iterable[Path]) -> Path:
 
 
 def _extract_record_fields(item: dict[str, Any]) -> tuple[str | None, str | None, str | None, str | None]:
-    """Extract (image_path, transcription, receipt_id, split) from a dict record."""
     img_keys = ("image_path", "crop_path", "image", "img_path", "img", "file_name", "filename", "path")
     text_keys = ("transcription", "text", "label", "gt", "word", "content", "value")
     receipt_keys = ("receipt_id", "receipt", "doc_id", "document_id", "image_id", "parent_id")
@@ -220,7 +206,6 @@ def _parse_json_or_jsonl(
     default_split: str | None,
     base_dirs: list[Path],
 ) -> list[CropRecord]:
-    """Parse JSON (list/dict) or JSONL annotations into CropRecord objects."""
     raw_content = file_path.read_text(encoding="utf-8").strip()
     if not raw_content:
         return []
@@ -309,7 +294,6 @@ def _parse_delimited_file(
     default_split: str,
     base_dirs: list[Path],
 ) -> list[CropRecord]:
-    """Parse TSV, CSV, or PaddleOCR-style `path\\ttext` label files."""
     records: list[CropRecord] = []
     suffix = file_path.suffix.lower()
     text = file_path.read_text(encoding="utf-8")
@@ -375,7 +359,6 @@ def _load_split_subdirs(
     formats_seen: list[str],
     prefix: str = "",
 ) -> None:
-    """Load split subdirectories (`train/`, `val/`, `test/`) under `search_root`."""
     for child in sorted(search_root.iterdir()):
         if not child.is_dir():
             continue
@@ -459,17 +442,7 @@ def _load_split_subdirs(
 
 
 def load_korie_splits(root_dir: str | Path) -> tuple[dict[str, list[CropRecord]], str, list[str]]:
-    """Load KORIE crop records grouped by canonical split (`train`, `val`, `test`).
-
-    Supports multiple common dataset layouts:
-      1. Split subdirectories (`train/`, `val/` or `valid/`, `test/`), either directly
-         under `root_dir` or under `root_dir/ocr/`, containing JSON/JSONL/TXT/TSV/CSV
-         manifests, `images/` + `labels/` text sidecars, or flat co-located
-         `<stem>.<img_ext>` + `<stem>.txt` pairs.
-      2. Top-level split manifest files (`train.json`, `val.jsonl`, `gt_train.txt`, etc.).
-      3. Single top-level manifest (`annotations.json`, `splits.json`, `metadata.jsonl`)
-         with per-record `split` fields or split-keyed dictionaries.
-    """
+    """Load KORIE crop records grouped by canonical split (train/val/test)."""
     root = Path(root_dir)
     splits: dict[str, list[CropRecord]] = {s: [] for s in CANONICAL_SPLITS}
     warnings: list[str] = []
@@ -478,7 +451,7 @@ def load_korie_splits(root_dir: str | Path) -> tuple[dict[str, list[CropRecord]]
     if not root.exists() or not root.is_dir():
         return splits, "missing", [f"Dataset directory does not exist: {root}"]
 
-    # Strategy 1: Split subdirectories (e.g., root/train or root/ocr/train)
+    # Split subdirectories (root/train or root/ocr/train)
     _load_split_subdirs(root, splits, formats_seen)
     if any(splits.values()):
         return splits, "+".join(formats_seen), warnings
@@ -489,7 +462,7 @@ def load_korie_splits(root_dir: str | Path) -> tuple[dict[str, list[CropRecord]]
         if any(splits.values()):
             return splits, "+".join(formats_seen), warnings
 
-    # Strategy 2: Top-level or splits/ split-named files (e.g., train.json, splits/val.txt, rec_gt_test.txt)
+    # Top-level or splits/ split-named manifest files
     top_base_dirs = [root, root / "images", root / "crops", root / "ocr"]
     search_dirs = [root] + ([root / "splits"] if (root / "splits").is_dir() else [])
     for search_dir in search_dirs:
@@ -513,7 +486,7 @@ def load_korie_splits(root_dir: str | Path) -> tuple[dict[str, list[CropRecord]]
         if any(splits.values()):
             return splits, "+".join(formats_seen), warnings
 
-    # Strategy 3: Single unified manifest (annotations.json, splits.json, metadata.jsonl)
+    # Single unified manifest (annotations.json, splits.json, metadata.jsonl)
     for name in ("annotations.json", "splits.json", "metadata.jsonl", "labels.json"):
         candidate = root / name
         if candidate.is_file():
@@ -532,7 +505,6 @@ def load_korie_splits(root_dir: str | Path) -> tuple[dict[str, list[CropRecord]]
 
 
 def verify_split_disjointness(splits: dict[str, list[CropRecord]]) -> DisjointnessReport:
-    """Check receipt-level disjointness across train, val, and test splits."""
     receipt_sets: dict[str, set[str]] = {
         split: {rec.receipt_id for rec in records} for split, records in splits.items()
     }
@@ -575,7 +547,6 @@ def _classify_char(ch: str) -> str:
 
 
 def compute_vocab_stats(transcriptions: Iterable[str | None]) -> VocabStats:
-    """Compute NFC-normalized character vocabulary and length statistics."""
     char_counter: Counter[str] = Counter()
     category_counter: Counter[str] = Counter()
     lengths: list[int] = []
@@ -610,7 +581,6 @@ def compute_vocab_stats(transcriptions: Iterable[str | None]) -> VocabStats:
 
 
 def _validate_image(path: Path, verify_images: bool) -> str | None:
-    """Return None if valid, 'missing' if absent/empty, or 'unreadable' if corrupt."""
     if not path.is_file() or path.stat().st_size == 0:
         return "missing"
     if verify_images and _HAS_PIL and Image is not None:
@@ -629,7 +599,6 @@ def inspect_korie_dataset(
     expected_receipts: int | None = None,
     max_examples: int = 10,
 ) -> InspectionReport:
-    """Inspect a local KORIE directory and return a full verification report."""
     root = Path(root_dir)
     if not root.exists() or not root.is_dir():
         return InspectionReport(
@@ -731,7 +700,6 @@ def inspect_korie_dataset(
 
 
 def format_summary(report: InspectionReport, top_k_chars: int = 15) -> str:
-    """Format an InspectionReport into a concise human-readable summary."""
     lines = [
         "KORIE Dataset Inspection Summary",
         "================================",

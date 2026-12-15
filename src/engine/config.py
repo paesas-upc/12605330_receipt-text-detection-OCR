@@ -22,7 +22,6 @@ except ImportError:  # pragma: no cover - environment dependent
 
 
 def _to_serializable(obj: Any) -> Any:
-    """Recursively convert Path and tuple/set values into YAML/JSON-safe types."""
     if isinstance(obj, Path):
         return str(obj)
     if isinstance(obj, Mapping):
@@ -33,7 +32,6 @@ def _to_serializable(obj: Any) -> Any:
 
 
 def deep_merge(base: Mapping[str, Any], updates: Mapping[str, Any]) -> dict[str, Any]:
-    """Return a deep copy of ``base`` merged recursively with ``updates``."""
     merged: dict[str, Any] = copy.deepcopy(dict(base))
     for key, value in updates.items():
         if (
@@ -48,7 +46,6 @@ def deep_merge(base: Mapping[str, Any], updates: Mapping[str, Any]) -> dict[str,
 
 
 def set_by_dotted_key(cfg: dict[str, Any], dotted_key: str, value: Any) -> None:
-    """Set a nested value in ``cfg`` using a dot-separated path (e.g. ``training.epochs``)."""
     parts = [p for p in dotted_key.split(".") if p]
     if not parts:
         raise ValueError(f"Invalid empty override key: {dotted_key!r}")
@@ -73,7 +70,6 @@ def _apply_overrides(
     cfg: dict[str, Any],
     overrides: Mapping[str, Any] | Sequence[str],
 ) -> dict[str, Any]:
-    """Apply mapping (nested or dotted keys) or ``key=value`` string overrides."""
     result = copy.deepcopy(cfg)
 
     if isinstance(overrides, Mapping):
@@ -106,17 +102,7 @@ def load_config(
     path: str | Path,
     overrides: Mapping[str, Any] | Sequence[str] | None = None,
 ) -> dict[str, Any]:
-    """Load a YAML configuration file and optionally apply overrides.
-
-    Args:
-        path: Path to the YAML config file (e.g. ``configs/base.yaml``).
-        overrides: Optional overrides given either as a mapping (supporting both
-            nested dicts and dotted keys like ``{"training.epochs": 10}``) or as
-            a sequence of ``"dotted.key=value"`` strings.
-
-    Returns:
-        Parsed configuration dictionary.
-    """
+    """Load a YAML config file and optionally apply dict or 'key=value' overrides."""
     cfg_path = Path(path)
     if not cfg_path.exists():
         raise FileNotFoundError(f"Configuration file not found: {cfg_path}")
@@ -139,7 +125,6 @@ def load_config(
 
 
 def save_config(cfg: Mapping[str, Any], path: str | Path) -> Path:
-    """Atomically save a configuration dictionary to a UTF-8 YAML file."""
     out_path = Path(path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     serializable = _to_serializable(cfg)
@@ -170,7 +155,6 @@ def save_config(cfg: Mapping[str, Any], path: str | Path) -> Path:
 
 
 def set_seed(seed: int, deterministic: bool = True) -> None:
-    """Seed Python, NumPy, and PyTorch RNGs for reproducible experiments."""
     seed_int = int(seed)
     os.environ["PYTHONHASHSEED"] = str(seed_int)
     random.seed(seed_int)

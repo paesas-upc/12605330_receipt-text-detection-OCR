@@ -277,7 +277,6 @@ def _normalize_reference_record(
         or default_id
     )
 
-    # Unwrap nested gt_parse / ground_truth / fields containers if present.
     source: Mapping[str, Any] = raw
     for wrapper_key in ("gt_parse", "ground_truth", "fields", "parsed"):
         nested = raw.get(wrapper_key)
@@ -285,7 +284,6 @@ def _normalize_reference_record(
             source = nested
             break
 
-    # Case A: Entity-list layout (e.g. {"entities": [{"label": ..., "text": ...}]}).
     for ent_key in ("entities", "annotations", "form", "spans"):
         ent_val = source.get(ent_key)
         if _is_entity_list(ent_val):
@@ -294,12 +292,10 @@ def _normalize_reference_record(
             parsed["lines"] = lines if lines else ent_texts
             return parsed
 
-    # Case B: Flat or nested KORIE / canonical schema.
     receipt = ParsedReceipt.from_dict(source)
     items_list: list[dict[str, Any]] = [item.to_dict() for item in receipt.items]
 
-    # Also support parallel KORIE column arrays:
-    # e.g. {"Description": [...], "Quantity": [...], "Price": [...], "TotalPrice": [...]}
+    # Support parallel KORIE column arrays (Description/Quantity/Price/TotalPrice).
     if not items_list:
         raw_names = (
             source.get("Description")
@@ -482,16 +478,7 @@ def _is_json_file_content(file_path: Path) -> bool:
 
 
 def load_korie_ie_annotations(path: str | Path) -> list[dict[str, Any]]:
-    """Load KORIE Information Extraction annotations from JSON/CSV files or a directory.
-
-    Supports:
-    - KORIE's official Item Information Extraction CSV format (columns
-      ``image_name,Item_Name,...,Number of units,Price,Total Price,...``),
-      including when downloaded with a ``.csv`` or ``.json`` extension.
-    - A single ``.json`` file containing a list of receipt annotations, a wrapped
-      dict (``samples``/``receipts``/``data``/``annotations``), or a single receipt.
-    - A directory containing per-receipt ``.json`` and/or ``.csv`` files.
-    """
+    """Load KORIE IE annotations from JSON/CSV files or a directory (including CSV saved as .json)."""
     target = Path(path)
     if not target.exists():
         raise FileNotFoundError(f"KORIE IE annotation path does not exist: {target}")
@@ -562,16 +549,7 @@ def evaluate_structured_extraction(
     predictions: Sequence[ParsedReceipt | Mapping[str, Any]],
     references: Sequence[Mapping[str, Any]],
 ) -> dict[str, Any]:
-    """Evaluate structured receipt predictions against KORIE IE references.
-
-    Returns a dictionary containing:
-    - ``precision``: micro-averaged precision across all header & item fields
-    - ``recall``: micro-averaged recall across all header & item fields
-    - ``overall_f1``: micro-averaged F1 across all header & item fields
-    - ``per_field_f1``: mapping of field name -> F1 float
-    - ``per_field``: detailed per-field ``precision``, ``recall``, ``f1``, ``tp``, ``fp``, ``fn``
-    - ``num_samples``: number of evaluated receipts
-    """
+    """Compute micro-averaged and per-field precision, recall, and F1 against KORIE IE references."""
     if len(predictions) != len(references):
         raise ValueError(
             f"Length mismatch: got {len(predictions)} predictions and "
@@ -586,7 +564,6 @@ def evaluate_structured_extraction(
         pred = _coerce_prediction(raw_pred)
         ref = _normalize_reference_record(raw_ref)
 
-        # Header text/date/time fields.
         for field_name, norm_fn, eq_fn in (
             ("merchant_name", _normalize_text, lambda a, b: a == b),
             ("transaction_date", _normalize_date, lambda a, b: a == b),
@@ -606,7 +583,6 @@ def evaluate_structured_extraction(
                 counts[field_name]["fp"] += 1
                 counts[field_name]["fn"] += 1
 
-        # Header numeric fields.
         for field_name in ("subtotal", "total_tax", "total"):
             p_num = parse_number(pred.get(field_name))
             r_num = parse_number(ref.get(field_name))
@@ -622,7 +598,6 @@ def evaluate_structured_extraction(
                 counts[field_name]["fp"] += 1
                 counts[field_name]["fn"] += 1
 
-        # Item-level fields (order-independent 1-to-1 multiset matching).
         pred_items = [
             it.to_dict() if isinstance(it, ReceiptItem) else dict(it)
             for it in (pred.get("items") or [])

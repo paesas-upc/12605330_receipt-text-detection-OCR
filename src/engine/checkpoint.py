@@ -34,7 +34,6 @@ def build_checkpoint_state(
     vocab_size: int | None = None,
     extra: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Assemble a serializable checkpoint state dictionary."""
     state: dict[str, Any] = {
         "epoch": int(epoch),
         "model_state_dict": model.state_dict() if hasattr(model, "state_dict") else model,
@@ -76,7 +75,6 @@ def restore_checkpoint_state(
     scaler: Any | None = None,
     strict: bool = True,
 ) -> dict[str, Any]:
-    """Restore model and optional optimizer/scheduler/scaler states from a checkpoint."""
     model_state = checkpoint.get("model_state_dict")
     if model_state is not None and hasattr(model, "load_state_dict"):
         model.load_state_dict(model_state, strict=strict)
@@ -105,13 +103,7 @@ def restore_checkpoint_state(
 
 
 class CheckpointManager:
-    """Manage ``latest.pt``, ``best.pt``, and periodic epoch checkpoints atomically.
-
-    Writes each checkpoint to a temporary file in ``checkpoint_dir``, calls
-    ``fsync``, and atomically replaces the destination via ``os.replace`` so
-    interrupted Google Colab sessions never leave half-written checkpoints on
-    Google Drive.
-    """
+    """Manage latest.pt, best.pt, and periodic checkpoints via atomic temp-file replacement."""
 
     def __init__(
         self,
@@ -147,11 +139,9 @@ class CheckpointManager:
         return self.best_path.exists()
 
     def list_epoch_checkpoints(self) -> list[Path]:
-        """Return periodic ``epoch_*.pt`` checkpoints sorted ascending by name."""
         return sorted(self.checkpoint_dir.glob("epoch_*.pt"))
 
     def is_better(self, current: float, best: float | None) -> bool:
-        """Return True if ``current`` improves upon ``best`` according to ``self.mode``."""
         if best is None:
             return True
         if self.mode == "min":
@@ -159,7 +149,6 @@ class CheckpointManager:
         return float(current) > float(best)
 
     def _atomic_save(self, payload: Mapping[str, Any], target_path: Path) -> Path:
-        """Write ``payload`` to ``target_path`` atomically via a temporary file."""
         target_path.parent.mkdir(parents=True, exist_ok=True)
         tmp_fd, tmp_name = tempfile.mkstemp(
             dir=str(target_path.parent),
@@ -189,7 +178,6 @@ class CheckpointManager:
         is_best: bool = False,
         save_periodic: bool | None = None,
     ) -> dict[str, Path]:
-        """Save ``latest.pt``, optionally ``best.pt``, and periodic epoch checkpoints."""
         saved: dict[str, Path] = {}
         saved["latest"] = self._atomic_save(state, self.latest_path)
 
@@ -213,7 +201,6 @@ class CheckpointManager:
         map_location: Any = "cpu",
         weights_only: bool = False,
     ) -> dict[str, Any]:
-        """Load a checkpoint dictionary from ``path`` (defaults to ``latest.pt``)."""
         ckpt_path = self.latest_path if path is None else Path(path)
         if not ckpt_path.exists():
             raise FileNotFoundError(f"Checkpoint not found: {ckpt_path}")
